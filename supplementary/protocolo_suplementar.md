@@ -60,53 +60,72 @@ imagens entram.
 
 ## S3. Definição do SPARC-Net
 
-O SPARC-Net (*Seasonal Pooled ARIMA Residual Correction Network*) prevê, no pixel (i, j) e no passo t + 1,
+O SPARC-Net (*Seasonal Pooled ARIMA Residual Correction Network*) parte de uma base estatística regional e acrescenta
+a ela duas correções aprendidas sobre os resíduos dessa base. No pixel (i, j) e no passo t + 1, a previsão é
 
     x̂^H(t+1) = x̂^B(t+1) + a_s · s(t+1) + a_c · û^C(t+1),    ŷ^H(t+1) = g_r⁻¹( x̂^H(t+1) )
 
-em que x é o valor preparado e g_r, a transformação do alvo, é a identidade quando o alvo não é transformado.
+em que x é o valor preparado e g_r é a transformação do alvo, que se reduz à identidade quando o alvo não é
+transformado.
 
-- **Base (B):** x̂^B é a previsão de um passo do SARIMA *pooled*, com parâmetros compartilhados na região e estado
-  por pixel. O resíduo r = x − x̂^B é prequencial, porque cada previsão da base é feita antes de o alvo ser visto.
-- **Termo sazonal:** s(t) = r(t − m) quando esse resíduo foi observado, e 0 caso contrário. O período m sai do
-  passo da grade temporal (12 na grade mensal).
-- **Resíduo restante:** u = r − a_s · s.
-- **Correção da CNN (C):** û^C é a previsão da CNN a partir dos L mapas anteriores de u e das máscaras de
-  observação, com L ∈ {6, 12} escolhido na seleção interna.
-- **Pesos:** a_s e a_c vêm de {0; 0,25; 0,5; 1}. Cada um é escolhido por região, pelo menor MASE médio nas origens
-  de calibração anteriores ao corte, e o empate favorece o menor peso.
-  - O a_s do trecho avaliado é o da ablação sazonal S, o SARIMA *pooled* com correção sazonal (mesma partição,
-    mesmas origens e mesma regra), e o mesmo a_s entra na calibração de a_c. Por isso, com a_c = 0, o SPARC-Net
-    reproduz exatamente a ablação sazonal, tanto na calibração quanto no trecho avaliado.
-  - Nas janelas de treino e de parada da CNN, o peso sazonal de cada origem t é escolhido só com as origens
-    anteriores a t (0 sem origem anterior), para que o peso que gera o resíduo de uma janela nunca veja o alvo dela.
-  - O treino da CNN e a calibração usam só os resíduos prequenciais anteriores ao corte de cada avaliação.
-- **Quando cada correção pode ajudar:** o termo sazonal, quando o resíduo da base conserva correlação positiva no
-  atraso m (em erro quadrático, o peso ótimo é a autocorrelação do resíduo nesse atraso), e a CNN, quando os
-  vizinhos informam o resíduo restante além do próprio pixel.
-- **Garantia e limite:** a camada de saída da CNN começa com pesos zero. Se nenhuma época supera o preditor nulo
-  no bloco de parada, a correção fica nula e a escolha volta a a_c = 0. A garantia de não piorar a ablação sazonal
-  vale só nas origens de calibração, e fora delas o ganho é empírico.
-- **Ablação espacial (A):** é a mesma rede com núcleo 1 × 1 em todas as convoluções, inclusive a de saída. Base,
-  termo sazonal, a_s, partições, origens, máscaras, épocas e sementes são os do SPARC-Net. A busca de
-  hiperparâmetros é própria, com o mesmo orçamento e o mesmo espaço, sem o tamanho do núcleo. Como a rede 1 × 1
-  também tem menos parâmetros, o contraste não isola só a vizinhança.
+A base B é o SARIMA *pooled*, cujos parâmetros são compartilhados entre os pixels da região, enquanto o estado
+temporal continua próprio de cada pixel. A diferença r = x − x̂^B entre o valor preparado e a previsão de um passo da
+base forma o resíduo, que é prequencial porque cada previsão da base é feita antes de o alvo ser visto. Como os
+coeficientes sazonais são os mesmos para toda a região, o desvio sazonal próprio de cada pixel pode permanecer nesse
+resíduo.
+
+A primeira correção aproveita justamente esse desvio. O termo sazonal repete o resíduo de um ciclo antes,
+s(t) = r(t − m), e vale zero quando esse resíduo não foi observado. O período m sai do passo da grade temporal e
+corresponde a 12 passos na grade mensal. Descontado esse termo com o peso a_s, sobra o resíduo restante
+u = r − a_s · s, que alimenta a segunda correção. A CNN C recebe os L mapas anteriores de u, acompanhados das
+máscaras de observação, e prevê o resíduo restante do passo seguinte, û^C. A janela L, de 6 ou 12 passos, é escolhida
+na seleção interna.
+
+Os pesos a_s e a_c são escolhidos por região na grade {0; 0,25; 0,5; 1}, pelo menor MASE médio nas origens de
+calibração anteriores ao corte, e o empate favorece o menor peso. O a_s usado no trecho avaliado é o mesmo da
+ablação sazonal S, o SARIMA *pooled* com correção sazonal, que tem a mesma partição, as mesmas origens e a mesma
+regra, e esse mesmo a_s entra na calibração de a_c. Por isso, quando a_c = 0, o SPARC-Net reproduz exatamente a
+ablação sazonal, tanto na calibração quanto no trecho avaliado, e a CNN só altera a previsão quando reduz o erro
+nas origens de calibração.
+
+A causalidade é preservada em todas essas etapas. O treino da CNN e a calibração usam apenas resíduos
+prequenciais anteriores ao corte de cada avaliação. Nas janelas de treino e de parada da CNN, o peso sazonal de
+cada origem t é escolhido só com as origens anteriores a t, e vale zero quando não há origem anterior, de modo que
+o peso que gera o resíduo de uma janela nunca vê o alvo dela.
+
+Cada correção tem uma condição clara para ajudar. O termo sazonal reduz o erro quando o resíduo da base conserva
+correlação positiva no atraso m, e, em erro quadrático, o peso ótimo é a própria autocorrelação do resíduo nesse
+atraso. A CNN ajuda quando os pixels vizinhos trazem, sobre o resíduo restante, uma informação que o próprio pixel
+não traz. A construção também limita o risco da rede, já que a camada de saída começa com pesos zero e, se nenhuma
+época supera o preditor nulo no bloco de parada, a correção fica nula e a escolha volta a a_c = 0. Essa garantia
+de não piorar a ablação sazonal vale, porém, só nas origens de calibração, e fora delas o ganho é empírico.
+
+A ablação espacial A usa a mesma rede com núcleo 1 × 1 em todas as convoluções, inclusive a de saída, de modo que
+cada pixel deixa de ver os vizinhos. Base, termo sazonal, a_s, partições, origens, máscaras, épocas e sementes são
+os do SPARC-Net, e a busca de hiperparâmetros é própria, com o mesmo orçamento e o mesmo espaço, apenas sem o
+tamanho do núcleo. Como a rede 1 × 1 também tem menos parâmetros, o contraste com ela não isola só o efeito da
+vizinhança, e essa limitação é tratada como ameaça à validade.
 
 ## S4. Partição, seleção de ordens e busca de hiperparâmetros
 
-- Cada série é dividida cronologicamente em 70 % para desenvolvimento (49 % para treino e 21 % para seleção
-  interna), 15 % para validação e 15 % para teste. A validação orientará o desenvolvimento, e as conclusões virão
-  só do teste, aberto uma vez com a configuração congelada.
-- A ordem (p, d, q)(P, D, Q) do SARIMA e do ARIMA *pooled* sai de cada ajuste, só com os dados dele, pela busca em
-  escada de Hyndman e Khandakar (2008) com AICc calculado no pool. O d é escolhido por votação de KPSS e o D por
-  votação da força sazonal, em até 128 séries, com tetos p, q ≤ 3 e P, Q ≤ 1. Por isso, essa família não passa
-  pela busca de hiperparâmetros.
-- Nos demais braços, Optuna/TPE realiza até 30 tentativas, com até 32 pixels sorteados por região, avaliadas na
-  seleção interna, antes do corte. A influência desses limites é examinada por sensibilidade.
-- Após o diagnóstico, os modelos são reajustados nos 85 % iniciais com as configurações escolhidas, mantendo os
-  15 % finais reservados. Durante o teste, somente históricos e estados são atualizados.
-- Os preditores diretos usam as 12 últimas observações, e a CNN usa janelas de resíduos prequenciais para treino,
-  parada e calibração.
+Cada série é dividida cronologicamente em 70 % para desenvolvimento, dos quais 49 % para treino e 21 % para
+seleção interna, 15 % para validação e 15 % para teste. A validação orientará o desenvolvimento, mas as conclusões
+virão só do teste, aberto uma única vez com a configuração congelada.
+
+As bases da família ARIMA não passam pela busca de hiperparâmetros, porque a ordem é escolhida dentro de cada
+ajuste. A ordem (p, d, q)(P, D, Q) do SARIMA e do ARIMA *pooled* sai da busca em escada de Hyndman e Khandakar
+(2008), com o AICc calculado sobre o pool e só com os dados daquele ajuste. Antes da escada, d é escolhido por
+votação do teste KPSS e D por votação da força sazonal, em até 128 séries, e os tetos da busca são p, q ≤ 3 e
+P, Q ≤ 1.
+
+Nos demais braços, os hiperparâmetros são escolhidos com o Optuna e o amostrador TPE, em até 30 tentativas por
+braço, cada uma avaliada em até 32 pixels sorteados por região, na seleção interna e antes do corte. A influência
+desses limites será examinada por sensibilidade. Os preditores diretos usam as 12 últimas observações, e a CNN usa
+janelas de resíduos prequenciais para treino, parada e calibração.
+
+Depois do diagnóstico, os modelos são reajustados nos 85 % iniciais de cada série com as configurações escolhidas,
+enquanto os 15 % finais permanecem reservados. Durante o teste, somente os históricos e os estados dos modelos são
+atualizados, sem novo ajuste de parâmetros.
 
 ## S5. Bootstrap em blocos
 
