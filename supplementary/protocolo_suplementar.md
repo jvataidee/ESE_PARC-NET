@@ -63,23 +63,35 @@ imagens entram.
 O SPARC-Net (*Seasonal Pooled ARIMA Residual Correction Network*) parte de uma base estatística regional e acrescenta
 a ela duas correções aprendidas sobre os resíduos dessa base. No pixel (i, j) e no passo t + 1, a previsão é
 
-    x̂^H(t+1) = x̂^B(t+1) + a_s · s(t+1) + a_c · û^C(t+1),    ŷ^H(t+1) = g_r⁻¹( x̂^H(t+1) )
+    x̂^P(t+1) = x̂^B(t+1) + a_s · s(t+1) + a_c · û^C(t+1),    ŷ^P(t+1) = g_r⁻¹( x̂^P(t+1) )
 
 em que x é o valor preparado e g_r é a transformação do alvo, que se reduz à identidade quando o alvo não é
 transformado.
 
 A base B é o SARIMA *pooled*, cujos parâmetros são compartilhados entre os pixels da região, enquanto o estado
-temporal continua próprio de cada pixel. A diferença r = x − x̂^B entre o valor preparado e a previsão de um passo da
-base forma o resíduo, que é prequencial porque cada previsão da base é feita antes de o alvo ser visto. Como os
-coeficientes sazonais são os mesmos para toda a região, o desvio sazonal próprio de cada pixel pode permanecer nesse
-resíduo.
+temporal continua próprio de cada pixel. A diferença e = x − x̂^B entre o valor preparado e a previsão de um passo da
+base forma o resíduo, que é prequencial porque cada previsão da base é feita antes de o alvo ser visto: a base é
+ajustada uma vez, em metade do trecho anterior ao corte, e prevê um passo de cada vez até o corte, com os parâmetros
+congelados. Como os coeficientes sazonais são os mesmos para toda a região, o desvio sazonal próprio de cada pixel
+pode permanecer nesse resíduo.
 
 A primeira correção aproveita justamente esse desvio. O termo sazonal repete o resíduo de um ciclo antes,
-s(t) = r(t − m), e vale zero quando esse resíduo não foi observado. O período m sai do passo da grade temporal e
+s(t) = e(t − m), e vale zero quando esse resíduo não foi observado. O período m sai do passo da grade temporal e
 corresponde a 12 passos na grade mensal. Descontado esse termo com o peso a_s, sobra o resíduo restante
-u = r − a_s · s, que alimenta a segunda correção. A CNN C recebe os L mapas anteriores de u, acompanhados das
-máscaras de observação, e prevê o resíduo restante do passo seguinte, û^C. A janela L, de 6 ou 12 passos, é escolhida
-na seleção interna.
+u = e − a_s · s, que alimenta a segunda correção.
+
+A CNN C prevê o mapa do resíduo restante do passo seguinte, û^C, a partir de uma entrada com 3L + 1 canais: os L
+mapas anteriores de u, escalonados pelo desvio do trecho de treino; L máscaras de validade temporal; L máscaras que
+separam o valor observado do valor preenchido; e uma máscara de terra. As máscaras evitam que a rede confunda
+ausência de observação com resíduo nulo, e a perda só conta alvos observados em terra. A rede é uma pilha de uma a
+quatro camadas ocultas de convoluções k × k, opcionalmente dilatadas, seguida de uma convolução de saída com o mesmo
+núcleo. A busca de hiperparâmetros (seleção interna) escolhe a taxa de aprendizado (10⁻⁴ a 3 × 10⁻³, escala
+logarítmica), o número de canais ocultos (8 a 64), a profundidade (1 a 4), o uso de dilatação, o núcleo k ∈ {3, 5, 7},
+o decaimento de pesos (10⁻⁶ a 10⁻², escala logarítmica) e a janela L ∈ {6, 12}; combinações cujo campo receptivo
+não cabe no menor recorte do cenário são descartadas.
+
+As janelas de resíduo anteriores ao corte são divididas, em ordem cronológica, em treino da CNN (40 %), parada
+antecipada (30 %) e calibração dos pesos (30 %).
 
 Os pesos a_s e a_c são escolhidos por região na grade {0; 0,25; 0,5; 1}, pelo menor MASE médio nas origens de
 calibração anteriores ao corte, e o empate favorece o menor peso. O a_s usado no trecho avaliado é o mesmo da
@@ -145,22 +157,32 @@ auditoria.
 
 | Papel | Braços |
 |---|---|
-| Método | SPARC-Net (H) |
+| Método | SPARC-Net (P) |
 | Ablações | SARIMA *pooled* com correção sazonal (S, o SPARC-Net com a_c = 0), SARIMA *pooled* e SPARC-Net com convoluções 1 × 1 (A) |
-| Referências | naive sazonal, ARIMA *pooled* (a mesma base sem a parte sazonal) e os preditores diretos LightGBM, LSTM e DLinear (12 observações) |
+| Referências | naive sazonal, ARIMA *pooled* (a mesma base sem a parte sazonal) e os preditores diretos LightGBM, LSTM e DLinear (12 últimas observações) |
 | Literatura | Earthformer e CorrDiff adaptado (U-Net seguida de difusão no resíduo) |
 | Auxiliares, fora dos ranks | persistência e U-Net (primeiro estágio do CorrDiff) |
 
-Earthformer e CorrDiff entram nos ranks se, na seleção interna, o MASE não passar de 1,10 vez o da persistência.
+Earthformer e CorrDiff, adaptados sem presumir equivalência aos originais, entram nos ranks se, na seleção interna,
+o MASE da melhor tentativa da busca, nos mesmos pixels, não passar de 1,10 vez o da persistência. O braço que não
+cumpre essa regra continua nas tabelas e nos contrastes descritivos, apenas fora dos ranks.
 
-Os contrastes confirmatórios são dois, nos dez produtos terrestres, o que forma uma família de 20 testes com Holm.
-Com Δ_HK = MASE_H − MASE_K, os testes são bilaterais.
+As duas primeiras questões de pesquisa são confirmatórias e comparam o SPARC-Net com uma ablação cada, nos dez
+produtos terrestres, o que forma uma família de 20 testes com correção de Holm.
 
-- **QP1:** H₀,₁: Δ_HS = 0 contra H₁,₁: Δ_HS ≠ 0, isto é, o SPARC-Net contra a ablação sazonal (efeito da CNN).
-- **QP2:** H₀,₂: Δ_HA = 0 contra H₁,₂: Δ_HA ≠ 0, isto é, o SPARC-Net contra a ablação 1 × 1 (efeito da vizinhança).
+- **QP1 (efeito da CNN).** A ablação sazonal S é o próprio SPARC-Net sem a CNN. A hipótese nula é que a rede não
+  muda o MASE médio do produto; a alternativa é que o mude, para menos ou para mais.
+- **QP2 (efeito da vizinhança).** A ablação espacial A usa convoluções 1 × 1. A hipótese nula é que ver os pixels
+  vizinhos não muda o MASE médio do produto; a alternativa é que o mude.
 
-A regra de decisão exigirá ganho estimado de 5 %, limite inferior do intervalo de confiança (IC) de 95 % positivo e
-*p* ajustado menor que 0,05, o que não comprova ganho mínimo de 5 %. São descritivos, sem ajuste de
+Em notação, com Δ_PK = MASE_P − MASE_K para K ∈ {S, A}, cada contraste testa H₀: Δ_PK = 0 contra H₁: Δ_PK ≠ 0.
+Por serem bilaterais, os testes admitem que a correção piore a previsão. A QP3 é exploratória e não tem hipótese
+formal.
+
+Declara-se ganho quando três condições valem juntas: a estimativa do ganho G_PK = 1 − MASE_P / MASE_K atinge 5 %, o
+intervalo de confiança (IC) de 95 % fica inteiro acima de zero e o *p* ajustado fica abaixo de 0,05. Como o IC só
+precisa excluir o zero, o ganho real pode ser menor que 5 %. A regra também exige a família completa de contrastes,
+o plano congelado antes da abertura do teste e ao menos dois grupos espaciais. São descritivos, sem ajuste de
 multiplicidade, o efeito da correção sazonal (ablação sazonal contra SARIMA *pooled*), o efeito da parte sazonal da
 base (SARIMA *pooled* contra ARIMA *pooled*) e as comparações do SPARC-Net com cada referência. GOES-16 e OISST são
 exploratórios. As referências originais de cada modelo estão no arquivo `references.bib` do artigo.
