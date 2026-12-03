@@ -1,6 +1,6 @@
 # Materiais complementares do protocolo
 
-Este material reúne os detalhes do protocolo que não couberam no artigo *Protocolo experimental de avaliação do SPARC-Net para previsão em séries temporais de imagens de satélite* e segue a notação do artigo. O estudo ainda não tem resultados, e o que vem a seguir descreve o que está planejado.
+Este material reúne detalhes do protocolo que não couberam no artigo *Protocolo experimental de avaliação do SPARC-Net para previsão em séries temporais de imagens de satélite* e segue a mesma notação. O estudo ainda não tem resultados; as seções a seguir descrevem o que está planejado.
 
 1. [Dados](#1-dados)
 2. [Preparo](#2-preparo)
@@ -13,7 +13,7 @@ Este material reúne os detalhes do protocolo que não couberam no artigo *Proto
 
 ## 1. Dados
 
-A Amazônia foi escolhida porque o monitoramento por satélite já orienta ali a fiscalização ambiental e porque o bioma reúne contextos de uso da terra com dinâmicas distintas. A Figura 1 mostra os locais do estudo.
+A Amazônia foi escolhida porque o monitoramento por satélite já orienta a fiscalização ambiental na região e porque o bioma reúne contextos de uso da terra com dinâmicas distintas. A Figura 1 mostra os locais do estudo.
 
 ![Mapa das áreas de estudo](figures/mapa_biomas.png)
 
@@ -55,7 +55,7 @@ As [máscaras de estrato](regions/strata_masks/) registram por que cada centro e
 | Retroespalhamento γ⁰ VH | Sentinel-1 RTC | nov. 2014 |
 | Razão VH/VV, em dB | Sentinel-1 RTC | nov. 2014 |
 
-São 126 cubos terrestres, e 141 com os seis recortes GOES-16 e os nove OISST.
+São 126 cubos terrestres, totalizando 141 com os seis recortes GOES-16 e os nove OISST.
 
 As séries mensais vão até outubro de 2026. Conforme o produto, cada região é um quadrado de 1,3 km (Sentinel-1 e Sentinel-2) a 32 km (LST) de lado, com o centro da janela até um pixel a sudoeste do ponto. Como a LST não tem valor sob nuvem, cerca de 6% das suas posições mensais ficam vazias.
 
@@ -104,7 +104,7 @@ A Figura 3 mostra o fluxo do SPARC-Net, da entrada à previsão final.
 
 *Figura 3. SARIMA pooled, resíduos prequenciais, termo sazonal, CNN sobre o resíduo restante e composição da previsão.*
 
-**Base.** Na validação, o corte é o fim do treino (70% da série). No teste, ele passa ao fim da validação (85%), e base, CNN e pesos são reajustados. Para gerar os resíduos, o SARIMA *pooled* é ajustado uma vez, na metade inicial do trecho anterior ao corte, e depois prevê um passo de cada vez com os parâmetros congelados. Os resíduos dessas previsões, feitas antes de se conhecer o valor previsto, são os resíduos prequenciais.
+**Base.** Na validação, o corte fica no fim do treino (70% da série). No teste, passa ao fim da validação (85%), e a base, a CNN e os pesos são reajustados. Para gerar os resíduos, o SARIMA *pooled* é ajustado uma vez na metade inicial do trecho anterior ao corte e, depois, prevê um passo de cada vez com os parâmetros congelados. Como essas previsões são feitas antes de se conhecer o valor previsto, seus resíduos são prequenciais.
 
 **Entrada da CNN.** A rede recebe 3L + 1 canais:
 
@@ -138,7 +138,7 @@ As combinações que não cabem no menor recorte são descartadas.
 
 A família ARIMA (SARIMA, ARIMA e STARIMA) dispensa busca separada, porque a ordem é escolhida dentro de cada ajuste, só com os dados desse ajuste. A diferenciação `d` é escolhida pelo teste KPSS, e a sazonal `D`, pela força sazonal, por votação em até 128 séries. As demais ordens saem da busca em escada [Hyndman and Khandakar 2008], com o AICc somado sobre todos os pixels da região e tetos p, q ≤ 3 e P, Q ≤ 1.
 
-Nos demais modelos, os hiperparâmetros vêm do Optuna [Akiba et al. 2019] com amostrador TPE, em até 30 tentativas por modelo, cada uma em até 32 pixels sorteados por região. Cada tentativa é ajustada no treino e avaliada na validação, sem ler o teste. Por isso o erro de validação fica otimista, e as conclusões vêm só do teste. A influência desses limites será examinada por análise de sensibilidade.
+Nos demais modelos, os hiperparâmetros são selecionados pelo Optuna [Akiba et al. 2019], com amostrador TPE, em até 30 tentativas por modelo, cada uma em até 32 pixels sorteados por região. Cada tentativa é ajustada no treino e avaliada na validação, sem acesso ao teste. Como o erro de validação fica otimista pela seleção, as conclusões virão apenas do teste. A influência desses limites será examinada por análise de sensibilidade.
 
 ## 5. Modelos comparados
 
@@ -152,7 +152,7 @@ Nos demais modelos, os hiperparâmetros vêm do Optuna [Akiba et al. 2019] com a
 | Referências espaço-temporais | Earthformer [Gao et al. 2022] e CorrDiff adaptado [Mardani et al. 2025], com U-Net seguida de difusão no resíduo |
 | Auxiliares, fora dos ranks | persistência e U-Net |
 
-A CNN linear não consta da Tabela 2 do artigo. Earthformer e CorrDiff entram nos ranks se, na validação, o MASE da melhor tentativa não passar de 1,10 vez o da persistência nos mesmos pixels. Os que excedem esse limite continuam nas tabelas, mas fora dos ranks.
+A CNN linear não consta da Tabela 2 do artigo. Earthformer e CorrDiff entram nos ranks se, na validação, o MASE da melhor tentativa não ultrapassar 1,10 vez o da persistência nos mesmos pixels. Os modelos que excederem esse limite continuarão nas tabelas, mas fora dos ranks.
 
 As comparações abaixo são descritivas, sem ajuste por múltiplos testes:
 
@@ -206,7 +206,7 @@ Recortes sobrepostos contam como um só grupo. Com 14 centros, o menor $`p`$ pos
 | SPARC-Net pior | todo o IC de $`G_{PK}`$ abaixo de zero e $`p`$ ajustado menor que 0,05 |
 | Inconclusivo | qualquer outro caso, inclusive IC que contém zero |
 
-Um desfecho só é declarado quando todos os contrastes foram calculados, o plano foi congelado antes do teste e há ao menos dois grupos espaciais. O protocolo não exige ganho mínimo, e $`G_{PK}`$ é relatado com o seu IC qualquer que seja o desfecho.
+Um desfecho só é declarado quando todos os contrastes foram calculados, o plano foi congelado antes do teste e há ao menos dois grupos espaciais. O protocolo não exige ganho mínimo; $`G_{PK}`$ e seu IC são relatados qualquer que seja o desfecho.
 
 **Origem da regra.** A regra combina convenções da literatura com uma escolha própria deste protocolo. Os três desfechos vêm da formulação de Jones e Tukey [2000], em que o teste conclui pelo sinal da diferença, em um sentido ou no outro, ou se abstém de concluir. Relatar o tamanho do efeito junto do $`p`$ segue a recomendação de Arcuri e Briand [2011] para comparações de algoritmos em engenharia de software e a declaração da ASA de que o $`p`$ não mede o tamanho nem a importância de um efeito [Wasserstein and Lazar 2016]. O nível de 0,05, o IC de 95% e o ajuste de Holm [Holm 1979] para os 18 contrastes são convenções usuais. A escolha própria do protocolo está em exigir que dois procedimentos de natureza diferente concordem. O teste de troca de sinais [Canay et al. 2017] supõe apenas a simetria das diferenças entre centros, e o *bootstrap* em blocos [Künsch 1989] preserva a dependência temporal. Com poucos centros, os dois podem discordar, e exigir a concordância torna a regra mais conservadora.
 
@@ -245,3 +245,4 @@ NOAA/NESDIS (2026). Advanced Baseline Imager (ABI). https://www.nesdis.noaa.gov/
 Savitzky, A. and Golay, M. J. E. (1964). Smoothing and differentiation of data by simplified least squares procedures. Analytical Chemistry, 36(8):1627–1639.
 
 Wasserstein, R. L. and Lazar, N. A. (2016). The ASA's statement on p-values: Context, process, and purpose. The American Statistician, 70(2):129–133.
+
