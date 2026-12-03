@@ -1,6 +1,6 @@
 # Materiais complementares do protocolo
 
-Este material reúne detalhes do protocolo que não couberam no artigo *Protocolo experimental de avaliação do SPARC-Net para previsão em séries temporais de imagens de satélite* e segue a mesma notação. O estudo ainda não tem resultados; as seções a seguir descrevem o que está planejado.
+Este material reúne detalhes do protocolo que não couberam no artigo *Protocolo experimental de avaliação do SPARC-Net para previsão em séries temporais de imagens de satélite* e segue a mesma notação. O estudo ainda não tem resultados, e as seções a seguir descrevem o que está planejado.
 
 1. [Dados](#1-dados)
 2. [Preparo](#2-preparo)
@@ -22,6 +22,8 @@ A Amazônia foi escolhida porque o monitoramento por satélite já orienta a fis
 As coordenadas terrestres estão em [br_biomes_points.csv](regions/br_biomes_points.csv), nas 14 linhas com `biome = amazonia`. As linhas dos outros biomas vêm de uma amostragem anterior e ficam fora deste estudo. As coordenadas do GOES-16 estão em [atmospheric_points.csv](regions/atmospheric_points.csv) e as do OISST em [ocean_points.csv](regions/ocean_points.csv).
 
 **Escolha dos centros.** A seleção é dirigida e reprodutível, feita pelo script de preparo de pontos do projeto com semente 42. O limite da Amazônia vem do IBGE [IBGE 2026], e as classes de cobertura vêm da Coleção 11 do MapBiomas [MapBiomas 2026], em 30 m. Para cada contexto, o bioma é dividido em células de 0,05° (cerca de 5,5 km), e cada célula recebe a contagem dos pixels que atendem ao critério da tabela abaixo. As células são ordenadas da maior para a menor contagem, com empates desfeitos por uma ordem fixa derivada da semente. Em cada célula, o candidato é o centroide desses pixels, deslocado para o pixel da classe mais próximo, e é descartado se ficar a menos de 20 km de um centro já aceito, de qualquer contexto. Os dois primeiros candidatos aceitos tornam-se os centros do contexto. Com isso, cada centro fica onde o fenômeno é mais intenso, e não num ponto típico do bioma, o que limita a generalização dos resultados.
+
+A escolha também é retrospectiva. Os mapas e alertas de 2019 a 2024 são posteriores ao início de várias séries e, em alguns produtos, contemporâneos dos trechos de validação e teste. Nenhum modelo recebe essa informação, mas a amostra reúne locais escolhidos depois dos fatos, e as conclusões valem para esses contextos e recortes, e não para a Amazônia como um todo. A distância mínima de 20 km também não impede que recortes de até 32 km se sobreponham, e por isso recortes sobrepostos formam um só grupo na análise (Seção 7). Nos centros escolhidos, a menor distância entre dois pontos é de cerca de 102 km, maior que o maior recorte, e os 14 centros formam 14 grupos em todos os produtos terrestres.
 
 | Contexto | Critério da contagem por célula | Período |
 |---|---|---|
@@ -90,7 +92,9 @@ Os recortes GOES-16 e OISST usam coordenadas fixas, escolhidas para representar 
 
 ## 2. Preparo
 
-Cada mês usa até oito cenas, escolhidas entre as menos cobertas pela máscara de nuvem, que faz o controle de qualidade de cada produto. O valor mensal é o quantil de 25% das observações aprovadas, escolhido para descartar a sombra e a bruma que a máscara deixa passar. A entrada é suavizada por um filtro de Savitzky-Golay causal [Savitzky and Golay 1964], com janela de cinco meses e polinômio de grau 2.
+Cada mês usa até oito cenas, escolhidas entre as menos cobertas pela máscara de nuvem, que faz o controle de qualidade de cada produto. Um mês só usa cenas do próprio mês, e o seu valor só existe depois que ele termina. O valor mensal é o quantil de 25% das observações aprovadas, a mesma estatística em todos os produtos. Ele foi escolhido para não depender de uma única cena, como o máximo. O seu efeito sobre a sombra e a bruma que a máscara deixa passar depende do produto e do sensor e será medido pelo script de auditoria do projeto, com dados anteriores ao teste. No LST e no Sentinel-1 não há motivo físico para o quantil baixo, porque a LST não tem valor sob nuvem e o radar não é afetado por ela, e a escolha segue só a uniformidade entre os produtos. O quantil de n cenas também desce quando n cresce, e o valor do mês depende em parte do número de cenas limpas. O artigo registra essa dependência como ameaça de construto, e o mesmo script a mede.
+
+A entrada é suavizada por um filtro de Savitzky-Golay causal [Savitzky and Golay 1964], com janela de cinco meses e polinômio de grau 2, que usa só o mês corrente e os anteriores. GOES-16 e OISST não passam por agregação mensal nem por suavização.
 
 O Sentinel-1 e a banda vermelha do Sentinel-2 passam de 10 para 20 m por média ponderada, com filtro triangular 4×4. No Sentinel-1, essa reamostragem já reduz o *speckle*: o número equivalente de *looks*, medido em oito cenas, sobe de 6,5 para 15.
 
@@ -106,16 +110,20 @@ A Figura 3 mostra o fluxo do SPARC-Net, da entrada à previsão final.
 
 **Base.** Na validação, o corte fica no fim do treino (70% da série). No teste, passa ao fim da validação (85%), e a base, a CNN e os pesos são reajustados. Para gerar os resíduos, o SARIMA *pooled* é ajustado uma vez na metade inicial do trecho anterior ao corte e, depois, prevê um passo de cada vez com os parâmetros congelados. Como essas previsões são feitas antes de se conhecer o valor previsto, seus resíduos são prequenciais.
 
+**Entrada, resíduo e alvo.** A série preparada $`x_t`$ (com LOCF e suavização) é a entrada de todos os modelos, e a observação limpa $`y_t`$ é o alvo de todas as métricas. A base é ajustada em $`x`$, e o resíduo $`e_t = x_t - \widehat{x}^{B}_{t\mid t-1}`$ também é calculado sobre $`x`$. A perda da CNN só usa as posições em que $`x_t`$ veio de uma observação, e não de LOCF, mas o valor dessas posições ainda é o suavizado. A calibração dos pesos e a avaliação comparam a previsão com $`y_{t+1}`$. Sem transformação de escala, as duas séries têm a mesma unidade, o que não as torna iguais.
+
+**Período sazonal.** O termo sazonal usa $`m = 12`$ nos produtos mensais, $`m = 16`$ no GOES-16 (ciclo diário em passos de 90 minutos) e $`m = 365`$ no OISST (ciclo anual em passos diários).
+
 **Entrada da CNN.** A rede recebe 3L + 1 canais:
 
 | Canais | Conteúdo |
 |---|---|
-| L | mapas do resíduo restante, divididos pelo desvio do treino |
+| L | mapas do resíduo restante, divididos pela raiz do valor quadrático médio dos resíduos de treino (ou por 1, se ela for nula) |
 | L | máscaras de validade temporal |
 | L | máscaras de valor observado ou preenchido |
-| 1 | máscara de terra |
+| 1 | máscara de domínio, com os pixels que têm valor no recorte (no OISST, o mar) |
 
-A perda considera apenas os alvos observados em terra.
+A perda é o erro quadrático médio sobre os alvos observados do domínio.
 
 **Busca de hiperparâmetros da CNN.**
 
@@ -130,15 +138,40 @@ A perda considera apenas os alvos observados em terra.
 
 As combinações que não cabem no menor recorte são descartadas.
 
-**Treino e pesos.** Os resíduos anteriores ao corte são divididos em ordem de tempo, com 40% para treino, 30% para parada antecipada e 30% para calibrar os pesos $`a_s`$ e $`a_c`$. Em caso de empate entre pesos, prevalece o menor. No treino e na parada, o termo sazonal de cada data usa só datas anteriores e vale zero quando não há data anterior. A última camada começa zerada, e a correção permanece nula quando nenhuma época supera o preditor nulo. Por isso, no trecho de calibração, o SPARC-Net não fica pior que a ablação sazonal. Fora desse trecho a garantia deixa de valer, e cabe ao teste decidir.
+**Treino e pesos.** As janelas de resíduo anteriores ao corte são divididas em ordem de tempo, com 40% para treino, 30% para parada antecipada e 30% para calibrar os pesos $`a_s`$ e $`a_c`$, e a parada e a calibração têm ao menos três janelas cada. As primeiras $`\max(L, m)`$ posições só servem de entrada, de modo que as duas janelas da busca ($`L`$ = 6 ou 12) usam a mesma partição. Em caso de empate entre pesos, prevalece o menor. No treino e na parada, o termo sazonal de cada data usa só datas anteriores e vale zero quando não há data anterior. A última camada começa zerada, e a correção permanece nula quando nenhuma época supera o preditor nulo. O SPARC-Net e a ablação sem a CNN usam o mesmo $`a_s`$, e com $`a_c = 0`$ a previsão do SPARC-Net é exatamente a da ablação. Por isso, no trecho de calibração, o SPARC-Net não fica pior que essa ablação. Fora desse trecho a garantia deixa de valer, e cabe ao teste decidir. A distribuição de $`a_s`$ e $`a_c`$ entre regiões, incluída a fração de regiões com $`a_c = 0`$, será relatada por produto e semente. Como $`a_c`$ é escolhido na calibração, uma análise restrita às regiões com a CNN ativa seria apenas exploratória.
 
-**Ablação 1×1.** Todas as convoluções, inclusive a de saída, são 1×1, de modo que a rede deixa de ver os vizinhos. A busca é a mesma do SPARC-Net, sem o tamanho do núcleo.
+A tabela abaixo dá o número de janelas mensais de cada trecho, pelas regras de corte acima, com as séries completas até outubro de 2026. O GPP, a série mais curta, ainda tem cinco janelas de treino na validação e oito no teste, cada uma com o mapa inteiro da região.
+
+| Produto | Meses | Treino, parada e calibração (validação) | Treino, parada e calibração (teste) |
+|---|---|---|---|
+| GPP | 70 | 5, 4 e 4 | 8, 5 e 5 |
+| Landsat e CBERS | 82 | 7, 5 e 5 | 9, 7 e 7 |
+| LST e LAI | 94 | 9, 6 e 6 | 12, 8 e 8 |
+| Sentinel-2 | 136 | 14, 11 e 11 | 18, 14 e 14 |
+| Sentinel-1 (VH e VH/VV) | 144 | 16, 11 e 11 | 19, 15 e 15 |
+| NDVI MODIS | 320 | 40, 30 e 30 | 50, 37 e 37 |
+
+**Ablação 1×1.** Todas as convoluções, inclusive a de saída, são 1×1, de modo que a rede deixa de ver os vizinhos. A busca é a mesma do SPARC-Net, sem o tamanho do núcleo. Como a rede 1×1 também tem menos parâmetros, a QP2 compara as duas arquiteturas e não isola o efeito da vizinhança.
 
 ## 4. Ordens e hiperparâmetros
 
-A família ARIMA (SARIMA, ARIMA e STARIMA) dispensa busca separada, porque a ordem é escolhida dentro de cada ajuste, só com os dados desse ajuste. A diferenciação `d` é escolhida pelo teste KPSS, e a sazonal `D`, pela força sazonal, por votação em até 128 séries. As demais ordens saem da busca em escada [Hyndman and Khandakar 2008], com o AICc somado sobre todos os pixels da região e tetos p, q ≤ 3 e P, Q ≤ 1.
+A família ARIMA (SARIMA, ARIMA e STARIMA) dispensa busca separada, porque a ordem é escolhida dentro de cada ajuste, só com os dados desse ajuste. A diferenciação `d` é escolhida pelo teste KPSS, e a sazonal `D`, pela força sazonal, por votação em até 128 séries. As demais ordens saem da busca em escada [Hyndman and Khandakar 2008], com tetos p, q ≤ 3 e P, Q ≤ 1.
 
-Nos demais modelos, os hiperparâmetros são selecionados pelo Optuna [Akiba et al. 2019], com amostrador TPE, em até 30 tentativas por modelo, cada uma em até 32 pixels sorteados por região. Cada tentativa é ajustada no treino e avaliada na validação, sem acesso ao teste. Como o erro de validação fica otimista pela seleção, as conclusões virão apenas do teste. A influência desses limites será examinada por análise de sensibilidade.
+**Estimador *pooled*.** Na região $`r`$, os coeficientes $`\theta_r`$ (AR, MA, sazonais e um intercepto) são comuns a todos os pixels, e cada pixel guarda o próprio estado, isto é, suas defasagens e resíduos passados. Os coeficientes minimizam a soma condicional de quadrados nos pixels de ajuste,
+
+```math
+\widehat{\theta}_r = \arg\min_{\theta} \sum_{i \in \mathcal{P}_r} \sum_{t \in \mathcal{T}_i} \left( x_{i,t} - \widehat{x}_{i,t\mid t-1}(\theta) \right)^2 ,
+```
+
+em que $`\mathcal{P}_r`$ é uma grade regular com um pixel a cada quatro (passo 2 nas linhas e nas colunas) e $`\mathcal{T}_i`$ reúne as datas observadas do pixel $`i`$ depois das defasagens iniciais, no mesmo suporte para todos os candidatos. A previsão cobre todos os pixels da região. A ordem é a de menor AICc regional, um só para a região,
+
+```math
+\mathrm{AICc} = n \ln\!\left(\frac{\mathrm{SQ}}{n}\right) + 2k + \frac{2k(k+1)}{n-k-1},
+```
+
+em que SQ é a soma de quadrados acima, $`n`$ o número de parcelas dessa soma e $`k = p + q + P + Q + 1`$. Essa é a verossimilhança gaussiana condicional do conjunto, que trata os resíduos dos pixels como independentes. O AICc serve, portanto, para ordenar candidatos no mesmo suporte, e não como medida absoluta de ajuste.
+
+Nos demais modelos, os hiperparâmetros são selecionados pelo Optuna [Akiba et al. 2019], com amostrador TPE, em até 30 tentativas por modelo, cada uma em até 32 pixels sorteados por região. Cada tentativa é ajustada no treino e avaliada na validação, sem acesso ao teste. Como o erro de validação fica otimista pela seleção, as conclusões virão apenas do teste.
 
 ## 5. Modelos comparados
 
@@ -148,11 +181,12 @@ Nos demais modelos, os hiperparâmetros são selecionados pelo Optuna [Akiba et 
 | Ablações | SPARC-Net sem a CNN, com $`a_c=0`$ ($`S`$), que equivale ao SARIMA *pooled* com termo sazonal, e SPARC-Net 1×1 ($`A`$) |
 | Base | SARIMA *pooled* sem correção |
 | Referências estatísticas | naive sazonal, ARIMA *pooled* e STARIMA *pooled* |
-| Referências diretas, sem base estatística | LightGBM [Ke et al. 2017], LSTM [Hochreiter and Schmidhuber 1997], DLinear [Zeng et al. 2023] e CNN linear |
+| Variante exploratória | SPARC-Net só com a convolução de saída (CNN linear) |
+| Referências diretas, sem base estatística | LightGBM [Ke et al. 2017], LSTM [Hochreiter and Schmidhuber 1997] e DLinear [Zeng et al. 2023] |
 | Referências espaço-temporais | Earthformer [Gao et al. 2022] e CorrDiff adaptado [Mardani et al. 2025], com U-Net seguida de difusão no resíduo |
 | Auxiliares, fora dos ranks | persistência e U-Net |
 
-A CNN linear não consta da Tabela 2 do artigo. Earthformer e CorrDiff entram nos ranks se, na validação, o MASE da melhor tentativa não ultrapassar 1,10 vez o da persistência nos mesmos pixels. Os modelos que excederem esse limite continuarão nas tabelas, mas fora dos ranks.
+São 13 modelos comparados, os da Tabela 2 do artigo, e dois auxiliares. Earthformer e CorrDiff entram nos ranks se, na validação, o MASE da melhor tentativa não ultrapassar 1,10 vez o da persistência nos mesmos pixels. O filtro vale só para eles porque são os únicos modelos de mapa sem base estatística, feitos para conjuntos grandes, que podem não aprender a tarefa com poucas janelas mensais. Os modelos que excederem o limite continuarão nas tabelas e nos contrastes descritivos, fora dos ranks, e os ranks também serão calculados sem o filtro, como sensibilidade. Uma falha técnica (cubo sem previsão válida) é relatada à parte do não cumprimento desse critério. Os dois modelos foram adaptados à previsão de um passo, e seus resultados não reproduzem os dos artigos originais, cujas tarefas são outras.
 
 As comparações abaixo são descritivas, sem ajuste por múltiplos testes:
 
@@ -173,30 +207,35 @@ q = \frac{1}{\lvert\mathcal{E}\rvert} \sum_{v\in\mathcal{E}} \left\lvert y_v - y
 \mathrm{MASE}_K = \frac{1}{\lvert\mathcal{O}\rvert\, q} \sum_{t\in\mathcal{O}} \left\lvert y_{t+1} - \widehat{y}^{K}_{t+1\mid t} \right\rvert,
 ```
 
-em que $`\mathcal{E}`$ reúne os pares consecutivos observados do ajuste (no mínimo 12) e $`\mathcal{O}`$ as datas com alvo observado comum aos modelos comparados (no mínimo 4). Nos modelos com sementes, usa-se a média das três sementes por pixel. MASE igual a 1 indica erro igual à variação média entre datas vizinhas do ajuste, o que não equivale a empatar com a persistência no teste. Esse empate é medido pela melhora frente à persistência (tabela abaixo).
+em que $`\mathcal{E}`$ reúne os pares consecutivos observados do ajuste (no mínimo 12) e $`\mathcal{O}`$ as datas com alvo observado comum aos modelos comparados (no mínimo 4). Nos modelos com sementes, usa-se a média das três sementes por pixel. O pixel com menos de 12 pares fica fora da avaliação de todos os modelos, e uma escala nula, que só ocorre em série constante, é trocada por 10⁻⁸, como no MASE usual. O suporte principal de cada contraste é o do par comparado, e o suporte comum a todos os modelos entra como sensibilidade. Previsão ausente reduz a cobertura e nunca conta como erro zero, e o cubo sem nenhuma previsão válida conta como falha. MASE igual a 1 indica erro igual à variação média entre datas vizinhas do ajuste, o que não equivale a empatar com a persistência no teste. Esse empate é medido pela melhora frente à persistência (tabela abaixo).
 
 | Métrica | Por que usar |
 |---|---|
 | MASE [Hyndman and Koehler 2006] | é escalonado e permite juntar NDVI, temperatura e retroespalhamento |
 | MAE | mostra o mesmo erro na unidade do produto |
 | Cobertura e falhas | um erro menor obtido sobre menos alvos não estabelece vantagem |
-| Custo (tempo de busca, ajuste e previsão) | responde se o ganho compensa |
+| Custo (tempo de busca, ajuste e previsão) | mostra quanto custa cada redução de erro |
+| Fronteira de Pareto entre MASE e tempo | aponta, por produto, os modelos não dominados em erro e custo |
 | Melhora frente à persistência (1 − MAE/MAE da persistência) | zero indica empate com repetir o último valor, e valores positivos indicam erro menor |
 | Ranks médios do MASE [Demšar 2006] | ordenam os modelos entre produtos, de forma descritiva |
 
-Para auditoria, ficam registrados partições, máscaras, datas, hiperparâmetros, sementes, previsões, falhas, custos e ambiente.
+**Erro e custo.** Um modelo domina outro quando não é pior em MASE nem em tempo e é melhor em ao menos um dos dois. A fronteira de Pareto de cada produto reúne os modelos que nenhum outro domina, com tempo total de busca, ajuste e previsão no mesmo hardware e MASE no suporte comum. O tempo de um híbrido inclui o da sua base. Cobertura e falhas acompanham a fronteira, e ela descreve compromissos sem impor um limiar de custo. Num produto, a correção não compensa quando um modelo mais barato domina o SPARC-Net. Quando o SPARC-Net não é dominado, a escolha depende de quanto o usuário aceita pagar pelo ganho.
+
+Para auditoria, ficam registrados o commit do código, o hash da configuração, partições, máscaras, datas, hiperparâmetros, sementes, previsões, falhas, custos e ambiente, e a configuração, os contrastes e as regras de análise são congelados antes da abertura do teste.
 
 ## 7. Testes estatísticos
 
-**Bootstrap em blocos.** O ganho $`G_{PK} = 1 - \overline{\mathrm{MASE}}_P / \overline{\mathrm{MASE}}_K`$ é positivo quando o SPARC-Net erra menos que a ablação $`K`$. O intervalo de confiança de 95% de $`G_{PK}`$ vem de um *bootstrap* em blocos [Künsch 1989] com bloco de tamanho $`b = \max(2, \lceil n_{\mathrm{val}}^{1/3} \rceil)`$, em que $`n_{\mathrm{val}}`$ é o número de datas de validação da região. O tamanho é fixado antes do teste, e os blocos são os mesmos para todos os modelos comparados.
+**Bootstrap em blocos.** O ganho $`G_{PK} = 1 - \overline{\mathrm{MASE}}_P / \overline{\mathrm{MASE}}_K`$ é positivo quando o SPARC-Net erra menos que a ablação $`K`$. O intervalo de confiança de 95% de $`G_{PK}`$ vem de um *bootstrap* hierárquico e pareado [Künsch 1989]. Cada uma das 2.000 réplicas sorteia, com reposição, os grupos espaciais e, dentro de cada grupo, os blocos contíguos de origens, que não se sobrepõem e são os mesmos para todas as regiões do grupo e todos os modelos. O bloco tem tamanho $`b = \max(2, \lceil n_{\mathrm{val}}^{1/3} \rceil)`$, em que $`n_{\mathrm{val}}`$ é o número de datas de validação da região (3 ou 4 meses nos produtos terrestres), fixado antes do teste. Cada região pesa igual na média, e o IC vai do percentil 2,5% ao 97,5% das réplicas. Nos produtos terrestres, cada grupo tem uma só região, e o estimando, o *bootstrap* e o teste usam os mesmos pesos. Num grupo com várias regiões, como pode ocorrer no GOES-16 e no OISST, a diferença do grupo é a média das suas regiões. Os ICs são individuais por contraste, e o ajuste de Holm vale só para os $`p`$.
 
-**Troca de sinais.** Para cada centro $`c`$, $`D_c`$ é a diferença de MASE entre os dois modelos. O valor $`p`$ [Canay et al. 2017] é a fração das trocas de sinal cuja média é tão extrema quanto a observada:
+**Troca de sinais.** Para cada grupo espacial $`g`$, $`D_g`$ é a diferença de MASE entre os dois modelos, e $`n`$ é o número de grupos. O valor $`p`$ [Canay et al. 2017] é a fração das trocas de sinal cuja média é tão extrema quanto a observada:
 
 ```math
-p = \frac{1}{2^n} \sum_{\varepsilon\in\lbrace -1,+1\rbrace^n} \mathbf{1}\!\left[\, \left\lvert \tfrac{1}{n}\textstyle\sum_{c} \varepsilon_c D_c \right\rvert \ge \left\lvert \tfrac{1}{n}\textstyle\sum_{c} D_c \right\rvert \,\right]
+p = \frac{1}{2^n} \sum_{\varepsilon\in\lbrace -1,+1\rbrace^n} \mathbf{1}\!\left[\, \left\lvert \tfrac{1}{n}\textstyle\sum_{g} \varepsilon_g D_g \right\rvert \ge \left\lvert \tfrac{1}{n}\textstyle\sum_{g} D_g \right\rvert \,\right]
 ```
 
-Recortes sobrepostos contam como um só grupo. Com 14 centros, o menor $`p`$ possível é 2/16.384, mas com 3 grupos ele sobe para 0,25, e o teste não rejeita a 0,05 com dado algum. Por isso, o OISST, com um grupo por regime, é tratado como exploratório. A simetria das diferenças, que o teste supõe, será verificada na validação.
+Recortes sobrepostos contam como um só grupo, e até 16 grupos os $`2^n`$ padrões de sinal são enumerados, com $`p`$ exato. O teste supõe que, sob $`H_0`$, a distribuição conjunta das diferenças não muda quando se trocam os sinais de qualquer subconjunto de grupos [Canay et al. 2017], o que pede diferenças simétricas e grupos aproximadamente independentes. A distância mínima e o agrupamento reduzem a dependência entre grupos, sem eliminá-la. A simetria e a dependência espacial serão examinadas na validação, o que não garante a validade do teste nos dados de teste.
+
+Com $`n`$ grupos, o menor $`p`$ possível é $`2/2^n`$, ou 2/16.384 com 14 grupos. Com 3 grupos ele sobe para 0,25, e o teste não rejeita a 0,05 com dado algum. Por isso, o OISST, com um grupo por regime, é tratado como exploratório. Na família de 18 contrastes, o primeiro limiar de Holm é 0,05/18 ≈ 0,0028, e só com 10 grupos ou mais (2/1.024 ≈ 0,0020) um contraste pode passar por ele. Nos produtos terrestres, os 14 grupos (Seção 1) põem o menor $`p`$ possível, 2/16.384 ≈ 0,00012, abaixo desse limiar. O número de grupos de cada produto será relatado com o contraste.
 
 **Regra de decisão.** Cada contraste tem três desfechos possíveis.
 
@@ -206,9 +245,15 @@ Recortes sobrepostos contam como um só grupo. Com 14 centros, o menor $`p`$ pos
 | SPARC-Net pior | todo o IC de $`G_{PK}`$ abaixo de zero e $`p`$ ajustado menor que 0,05 |
 | Inconclusivo | qualquer outro caso, inclusive IC que contém zero |
 
-Um desfecho só é declarado quando todos os contrastes foram calculados, o plano foi congelado antes do teste e há ao menos dois grupos espaciais. O protocolo não exige ganho mínimo; $`G_{PK}`$ e seu IC são relatados qualquer que seja o desfecho.
+Um desfecho só é declarado quando todos os contrastes foram calculados, o plano foi congelado antes do teste e há ao menos dois grupos espaciais. O protocolo não exige ganho mínimo, e $`G_{PK}`$ e seu IC são relatados qualquer que seja o desfecho. Um resultado inconclusivo indica falta de evidência sobre o sinal da diferença, e não equivalência, que exigiria uma margem prática fixada antes do teste.
 
-**Origem da regra.** A regra combina convenções da literatura com uma escolha própria deste protocolo. Os três desfechos vêm da formulação de Jones e Tukey [2000], em que o teste conclui pelo sinal da diferença, em um sentido ou no outro, ou se abstém de concluir. Relatar o tamanho do efeito junto do $`p`$ segue a recomendação de Arcuri e Briand [2011] para comparações de algoritmos em engenharia de software e a declaração da ASA de que o $`p`$ não mede o tamanho nem a importância de um efeito [Wasserstein and Lazar 2016]. O nível de 0,05, o IC de 95% e o ajuste de Holm [Holm 1979] para os 18 contrastes são convenções usuais. A escolha própria do protocolo está em exigir que dois procedimentos de natureza diferente concordem. O teste de troca de sinais [Canay et al. 2017] supõe apenas a simetria das diferenças entre centros, e o *bootstrap* em blocos [Künsch 1989] preserva a dependência temporal. Com poucos centros, os dois podem discordar, e exigir a concordância torna a regra mais conservadora.
+**Sensibilidade.** Antes do teste, ficam declaradas três análises de sensibilidade, todas descritivas e fora da família confirmatória:
+
+- cada contraste refeito sem um grupo espacial de cada vez, para medir o peso de cada grupo
+- os contrastes no suporte comum a todos os modelos, além do suporte do par
+- os ranks da QP3 sem o filtro de 1,10 vez a persistência.
+
+**Origem da regra.** A regra combina convenções da literatura com uma escolha própria deste protocolo. Os três desfechos vêm da formulação de Jones e Tukey [2000], em que o teste conclui pelo sinal da diferença, em um sentido ou no outro, ou se abstém de concluir. Relatar o tamanho do efeito junto do $`p`$ segue a recomendação de Arcuri e Briand [2011] para comparações de algoritmos em engenharia de software e a declaração da ASA de que o $`p`$ não mede o tamanho nem a importância de um efeito [Wasserstein and Lazar 2016]. O nível de 0,05, o IC de 95% e o ajuste de Holm [Holm 1979] para os 18 contrastes são convenções usuais. A escolha própria do protocolo está em exigir que dois procedimentos de natureza diferente concordem. O teste de troca de sinais [Canay et al. 2017] não depende da forma da distribuição das diferenças, mas supõe que seus sinais possam ser trocados sob $`H_0`$, e o *bootstrap* em blocos [Künsch 1989] preserva a dependência temporal. Com poucos grupos, os dois podem discordar, e exigir a concordância torna a regra mais conservadora.
 
 ## 8. STARIMA e variante linear
 
