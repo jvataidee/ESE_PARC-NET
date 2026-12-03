@@ -12,7 +12,7 @@ Este repositório reúne os materiais complementares do artigo **Protocolo exper
 
 ## Como citar
 
-Ataíde, J. V. A. R. (2026). ESE_PARC-NET: materiais complementares. https://doi.org/10.5281/zenodo.24094116
+Ataíde, J. V. A. R. (2026). ESE_PARC-NET: materiais complementares. [https://doi.org/10.5281/zenodo.24094116](https://zenodo.org/records/24799226)
 
 ## Uso de IA
 
