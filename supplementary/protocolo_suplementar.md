@@ -1,292 +1,324 @@
-# Materiais complementares do protocolo
+# Materiais complementares do protocolo SPARC-Net
 
-Este material reúne detalhes do protocolo que não couberam no artigo *Protocolo experimental de avaliação do SPARC-Net para previsão em séries temporais de imagens de satélite* e segue a mesma notação. O estudo ainda não tem resultados, e as seções a seguir descrevem o que está planejado.
+Este suplemento acompanha o artigo *Protocolo experimental de avaliação do SPARC-Net para previsão em séries temporais de imagens de satélite*. Ele detalha a seleção dos recortes, a preparação das séries, o ajuste dos modelos e as regras de análise da avaliação planejada.
 
-1. [Dados](#1-dados)
-2. [Preparo](#2-preparo)
-3. [Componentes do SPARC-Net](#3-componentes-do-sparc-net)
-4. [Ordens e hiperparâmetros](#4-ordens-e-hiperparâmetros)
-5. [Modelos comparados](#5-modelos-comparados)
-6. [Métricas](#6-métricas)
-7. [Testes estatísticos](#7-testes-estatísticos)
+1. [Dados e seleção dos centros](#1-dados-e-seleção-dos-centros)
+2. [Preparo das séries](#2-preparo-das-séries)
+3. [Arquitetura e ajuste do SPARC-Net](#3-arquitetura-e-ajuste-do-sparc-net)
+4. [Seleção de ordens e hiperparâmetros](#4-seleção-de-ordens-e-hiperparâmetros)
+5. [Modelos e comparações](#5-modelos-e-comparações)
+6. [Métricas, cobertura e custo](#6-métricas-cobertura-e-custo)
+7. [Análise estatística](#7-análise-estatística)
 8. [STARIMA e variante linear](#8-starima-e-variante-linear)
+9. [Referências](#referências)
 
-## 1. Dados
+## 1. Dados e seleção dos centros
 
-A Amazônia foi escolhida porque o monitoramento por satélite já orienta a fiscalização ambiental na região e porque o bioma reúne contextos de uso da terra com dinâmicas distintas. A Figura 1 mostra os locais do estudo.
+A amostra terrestre cobre sete contextos de uso e cobertura da terra na Amazônia, onde o monitoramento por satélite apoia a fiscalização ambiental. São 14 centros terrestres, dois por contexto. O recorte em torno de cada centro define a região $r$, e a sequência de imagens de um produto nessa região forma um cubo. Os nove produtos terrestres geram 126 cubos. Os seis recortes do GOES-16 e os nove do OISST completam os 141 cubos do estudo.
 
-![Mapa das áreas de estudo](figures/mapa_biomas.png)
+![Mapa dos centros terrestres e dos recortes atmosféricos e oceânicos](figures/mapa_biomas.png)
 
-*Figura 1. (a) Os 14 centros terrestres na Amazônia, por contexto de uso da terra. (b) Recortes do GOES-16 na Amazônia e no Cerrado e do OISST no Atlântico.*
+*Figura 1. Centros terrestres na Amazônia por contexto de uso da terra (a) e recortes do GOES-16 na Amazônia e no Cerrado e do OISST no Atlântico (b).*
 
-As coordenadas terrestres estão em [br_biomes_points.csv](regions/br_biomes_points.csv), nas 14 linhas com `biome = amazonia`. As linhas dos outros biomas vêm de uma amostragem anterior e ficam fora deste estudo. As coordenadas do GOES-16 estão em [atmospheric_points.csv](regions/atmospheric_points.csv) e as do OISST em [ocean_points.csv](regions/ocean_points.csv).
+As coordenadas terrestres correspondem às 14 linhas com `biome = amazonia` em [br_biomes_points.csv](regions/br_biomes_points.csv). Os demais centros desse arquivo pertencem a uma amostragem anterior. As coordenadas atmosféricas e oceânicas estão em [atmospheric_points.csv](regions/atmospheric_points.csv) e [ocean_points.csv](regions/ocean_points.csv).
 
-**Escolha dos centros.** A seleção é dirigida e reprodutível, feita pelo script de preparo de pontos do projeto com semente 42. O limite da Amazônia vem do IBGE [IBGE 2026], e as classes de cobertura vêm da Coleção 11 do MapBiomas [MapBiomas 2026], em 30 m. Para cada contexto, o bioma é dividido em células de 0,05° (cerca de 5,5 km), e cada célula recebe a contagem dos pixels que atendem ao critério da tabela abaixo. As células são ordenadas da maior para a menor contagem, com empates desfeitos por uma ordem fixa derivada da semente. Em cada célula, o candidato é o centroide desses pixels, deslocado para o pixel da classe mais próximo, e é descartado se ficar a menos de 20 km de um centro já aceito, de qualquer contexto. Os dois primeiros candidatos aceitos tornam-se os centros do contexto. Com isso, cada centro fica onde o fenômeno é mais intenso, e não num ponto típico do bioma, o que limita a generalização dos resultados.
+### Seleção dos centros terrestres
 
-A escolha também é retrospectiva. Os mapas e alertas de 2019 a 2024 são posteriores ao início de várias séries e, em alguns produtos, contemporâneos dos trechos de validação e teste. Nenhum modelo recebe essa informação, mas a amostra reúne locais escolhidos depois dos fatos, e as conclusões valem para esses contextos e recortes, e não para a Amazônia como um todo. A distância mínima de 20 km também não impede que recortes de até 32 km se sobreponham, e por isso recortes sobrepostos formam um só grupo na análise (Seção 7). Nos centros escolhidos, a menor distância entre dois pontos é de cerca de 102 km, maior que o maior recorte, e os 14 centros formam 14 grupos em todos os produtos terrestres.
+A seleção histórica usou o limite da Amazônia do IBGE (2026), a cobertura do solo da Coleção 11 do MapBiomas (2026), com resolução de 30 m, e os critérios da tabela abaixo. O procedimento divide o bioma em células de $0{,}05^\circ$ (cerca de 5,5 km) e ordena as células de cada contexto pela contagem decrescente de pixels elegíveis. Empates seguem uma ordem fixa derivada da semente 42. O candidato de cada célula é o centroide dos pixels elegíveis, deslocado para o pixel elegível mais próximo. No desmatamento, usa-se o centroide dos alertas. A seleção aceita os dois primeiros candidatos de cada contexto que estejam a pelo menos 20 km de todos os centros já aceitos.
 
 | Contexto | Critério da contagem por célula | Período |
 |---|---|---|
-| Desmatamento | alertas do MapBiomas Alerta, com o centroide dos alertas como candidato | 2019 a 2024 |
-| Agricultura | pixels de lavoura temporária (soja, cana, arroz, algodão e outras) | 2024 |
-| Vegetação nativa | pixels de formações naturais (florestal, savânica, campestre, alagadas e outras) | 2024 |
-| Fogo recorrente | pixels queimados em pelo menos 2 dos anos, ancorados em vegetação nativa de 2022 | 2019 a 2022 |
-| Pastagem | pixels de pastagem em todos os anos, excluindo células com fogo recorrente | 2019 a 2022 |
-| Expansão urbana | pixels que passaram a área urbana entre o primeiro e o último ano | 2019 a 2022 |
-| Mineração | pixels que passaram a mineração entre o primeiro e o último ano | 2019 a 2022 |
+| Desmatamento | Alertas do MapBiomas Alerta | 2019 a 2024 |
+| Agricultura | Lavoura temporária, como soja, cana, arroz e algodão | 2024 |
+| Vegetação nativa | Formações naturais, como florestais, savânicas, campestres e alagadas | 2024 |
+| Fogo recorrente | Pixels queimados em pelo menos dois anos, ancorados na vegetação nativa de 2022 | 2019 a 2022 |
+| Pastagem | Pixels de pastagem em todos os anos, com exclusão de células de fogo recorrente | 2019 a 2022 |
+| Expansão urbana | Pixels que passaram a área urbana entre o primeiro e o último ano | 2019 a 2022 |
+| Mineração | Pixels que passaram a mineração entre o primeiro e o último ano | 2019 a 2022 |
 
-A Figura 2 resume essas etapas.
+![Fluxograma da seleção dos centros](figures/fluxo_escolha_centros.png)
 
-![Fluxograma da escolha dos centros](figures/fluxo_escolha_centros.png)
+*Figura 2. Ordenação de células, escolha de candidatos e verificação da distância mínima entre centros.*
 
-*Figura 2. Escolha dos centros terrestres. Os laços tracejados levam ao próximo candidato ou ao próximo contexto.*
+A seleção é dirigida e retrospectiva. Ela privilegia locais onde o fenômeno de interesse é mais frequente, e parte dos mapas e alertas é posterior ao início das séries ou contemporânea das partições reservadas. Esses registros definem a amostra e são usados somente na escolha dos locais. As conclusões se referem aos centros selecionados, cujas coordenadas estão registradas nos CSVs.
 
-As [máscaras de estrato](regions/strata_masks/) registram por que cada centro entrou na amostra. Cada uma cobre um quadrado de 32 km em torno do ponto, na grade de 30 m do MapBiomas. O arquivo `.npz` guarda a máscara compactada por `np.packbits` (`mask_packed`), o tamanho original (`mask_shape`), os limites oeste, sul, leste e norte em WGS84 (`bounds`), o critério, os códigos de classe e o número de anos usados. Os dois centros de desmatamento não têm máscara, porque o seu critério vem dos polígonos do MapBiomas Alerta, e não de uma classe do mapa de cobertura.
+O limite de 20 km do procedimento ainda permite sobreposição entre recortes de 32 km. Nos centros selecionados, a menor distância é de aproximadamente 102 km, o que leva a 14 grupos terrestres no desenho. O número efetivo depende da elegibilidade dos recortes em cada contraste (Seção 7).
 
-**Produtos.** Cada par de centro e produto define um cubo, isto é, a série de imagens de um recorte em torno do centro. Esse recorte é a região $`r`$ do artigo, sobre a qual o SARIMA *pooled* compartilha parâmetros. Os nove produtos terrestres de cada centro são:
+As [máscaras dos estratos](regions/strata_masks/) documentam o critério aplicado em torno dos centros. Cada arquivo cobre um quadrado de 32 km na grade de 30 m e guarda a máscara compactada (`mask_packed`), sua forma original (`mask_shape`), os limites em WGS84 (`bounds`), os códigos de classe e a contagem de anos usados. Os dois centros de desmatamento são documentados pelos polígonos do MapBiomas Alerta.
 
-| Alvo | Produto | Série desde |
+### Produtos e grades temporais
+
+As séries terrestres são mensais e terminam em outubro de 2026. Os recortes vão de aproximadamente 1,3 km de lado no Sentinel-1 e no Sentinel-2 a 32 km na LST. O centro do recorte pode ficar até um pixel a sudoeste da coordenada de referência. A estimativa de cerca de 6% de posições mensais sem LST válida depende da conferência das máscaras dos cubos finais.
+
+| Alvo | Produto | Início |
 |---|---|---|
-| NDVI | Landsat 8 e 9 (Coleção 2, nível 2) | jan. 2020 |
-| NDVI | Sentinel-2 | jul. 2015 |
-| NDVI | CBERS/WFI [INPE 2026] | jan. 2020 |
-| NDVI | MODIS | mar. 2000 |
-| LST | MODIS (1 km, Terra) | jan. 2019 |
-| GPP | MODIS | jan. 2021 |
-| LAI | MODIS | jan. 2019 |
-| Retroespalhamento γ⁰ VH | Sentinel-1 RTC | nov. 2014 |
-| Razão VH/VV, em dB | Sentinel-1 RTC | nov. 2014 |
+| NDVI | Landsat 8 e 9, Coleção 2, nível 2 | Jan. 2020 |
+| NDVI | Sentinel-2 | Jul. 2015 |
+| NDVI | CBERS/WFI (INPE, 2026) | Jan. 2020 |
+| NDVI | MODIS | Mar. 2000 |
+| LST | MODIS Terra, 1 km | Jan. 2019 |
+| GPP | MODIS | Jan. 2021 |
+| LAI | MODIS | Jan. 2019 |
+| Retroespalhamento $\gamma^0$ VH | Sentinel-1 RTC | Nov. 2014 |
+| Razão VH/VV, em dB | Sentinel-1 RTC | Nov. 2014 |
 
-São 126 cubos terrestres, totalizando 141 com os seis recortes GOES-16 e os nove OISST.
-
-As séries mensais vão até outubro de 2026. Conforme o produto, cada região é um quadrado de 1,3 km (Sentinel-1 e Sentinel-2) a 32 km (LST) de lado, com o centro da janela até um pixel a sudoeste do ponto. Como a LST não tem valor sob nuvem, cerca de 6% das suas posições mensais ficam vazias.
-
-| Produto | Recortes | Período |
+| Produto | Recortes | Período e alvo |
 |---|---|---|
-| GOES-16 [NOAA/NESDIS 2026] | 6 (três na Amazônia e três no Cerrado) | jan. a mar. 2023 |
-| OISST [NOAA/NCEI 2026] | 9 (três por regime de corrente no Atlântico) | 2015 a 2024 |
+| GOES-16 (NOAA/NESDIS, 2026) | 6, três na Amazônia e três no Cerrado, representando regimes de convecção tropical e continental | Jan. a mar. de 2023. Temperatura de brilho do canal 13 do ABI (10,3 µm). Varreduras selecionadas com intervalo mínimo de 90 minutos. |
+| OISST (NOAA/NCEI, 2026) | 9, três por regime de corrente no Atlântico | 2015 a 2024. Temperatura diária da superfície do mar. |
 
-Os recortes GOES-16 e OISST usam coordenadas fixas, escolhidas para representar cada regime (convecção tropical e continental no GOES-16 e três regimes de corrente no Atlântico no OISST). No GOES-16, o alvo é a temperatura de brilho do canal 13 (10,3 µm) do imageador ABI, a cada 90 minutos, e no OISST, a temperatura diária da superfície do mar.
+O intervalo de 90 minutos no GOES-16 é o mínimo entre varreduras selecionadas. A interpretação de uma defasagem em passos como duração física depende da regularidade dos horários observados no cubo.
 
-**Termos do protocolo.** A *observação limpa* (valor aprovado pela máscara de nuvem, sem LOCF nem suavização) é o alvo de todas as métricas. A *origem* é o último instante disponível quando se prevê o passo seguinte. A *persistência* repete o último valor observado, e o *naive* sazonal repete o valor de um ciclo antes.
-
-**Siglas dos produtos.**
-
-| Sigla | Significado |
+| Sigla ou produto | Significado |
 |---|---|
 | NDVI | *Normalized Difference Vegetation Index*, índice de vegetação por diferença normalizada |
 | LST | *Land Surface Temperature*, temperatura da superfície terrestre |
 | GPP | *Gross Primary Productivity*, produtividade primária bruta |
 | LAI | *Leaf Area Index*, índice de área foliar |
-| MODIS | *Moderate Resolution Imaging Spectroradiometer*, sensor dos satélites Terra e Aqua (NASA) |
-| Landsat 8 e 9 | satélites da NASA e do USGS. A Coleção 2, nível 2, traz a refletância de superfície |
-| Sentinel-1 | satélites de radar de abertura sintética (SAR) em banda C do programa Copernicus (ESA) |
-| Sentinel-2 | satélites ópticos multiespectrais do programa Copernicus (ESA) |
-| RTC | *Radiometric Terrain Correction*, correção radiométrica do relevo no Sentinel-1 |
-| γ⁰ | retroespalhamento normalizado pela área iluminada |
-| VH e VV | polarizações do radar. VH emite na vertical e recebe na horizontal, e VV emite e recebe na vertical |
-| CBERS/WFI | *China-Brazil Earth Resources Satellite*, câmera de campo largo (*Wide Field Imager*) |
-| GOES-16 | *Geostationary Operational Environmental Satellite* 16 (NOAA), satélite geoestacionário |
+| MODIS | *Moderate Resolution Imaging Spectroradiometer*, sensor dos satélites Terra e Aqua |
+| Landsat 8 e 9 | Satélites da NASA e do USGS. A Coleção 2, nível 2, fornece refletância de superfície. |
+| Sentinel-1 | Satélites de radar de abertura sintética (SAR) em banda C do programa Copernicus |
+| Sentinel-2 | Satélites ópticos multiespectrais do programa Copernicus |
+| RTC | *Radiometric Terrain Correction*, correção radiométrica do relevo |
+| $\gamma^0$ | Retroespalhamento normalizado pela geometria de observação |
+| VH e VV | VH usa emissão vertical e recepção horizontal. VV usa emissão e recepção verticais. |
+| CBERS/WFI | *China-Brazil Earth Resources Satellite* com a câmera *Wide Field Imager* |
+| GOES-16 | *Geostationary Operational Environmental Satellite* 16, da NOAA |
 | ABI | *Advanced Baseline Imager*, imageador do GOES-16 |
-| OISST | *Optimum Interpolation Sea Surface Temperature* (NOAA), temperatura da superfície do mar por interpolação ótima |
+| OISST | *Optimum Interpolation Sea Surface Temperature*, temperatura da superfície do mar por interpolação ótima |
 
-## 2. Preparo
+## 2. Preparo das séries
 
-Cada mês usa até oito cenas, escolhidas entre as menos cobertas pela máscara de nuvem, que faz o controle de qualidade de cada produto. Um mês só usa cenas do próprio mês, e o seu valor só existe depois que ele termina. O valor mensal é o quantil de 25% das observações aprovadas, a mesma estatística em todos os produtos. Ele foi escolhido para não depender de uma única cena, como o máximo. O seu efeito sobre a sombra e a bruma que a máscara deixa passar depende do produto e do sensor e será medido pelo script de auditoria do projeto, com dados anteriores ao teste. No LST e no Sentinel-1 não há motivo físico para o quantil baixo, porque a LST não tem valor sob nuvem e o radar não é afetado por ela, e a escolha segue só a uniformidade entre os produtos. O quantil de n cenas também desce quando n cresce, e o valor do mês depende em parte do número de cenas limpas. O artigo registra essa dependência como ameaça de construto, e o mesmo script a mede.
+Nos produtos terrestres, cada composto mensal usa até oito cenas do próprio mês, priorizadas pela menor fração mascarada no recorte. O valor de cada pixel é o quantil de 25% das observações aprovadas pelo controle de qualidade. O composto torna-se disponível ao fim do mês e serve de observação de referência $y_t$ antes do preenchimento e da suavização. A quantidade de cenas válidas pode influenciar o quantil. A sensibilidade a sombra, bruma e disponibilidade de cenas depende do produto e será examinada em dados anteriores ao teste. No caso de LST e Sentinel-1, a adoção do mesmo quantil padroniza a composição mensal entre produtos.
 
-A entrada é suavizada por um filtro de Savitzky-Golay causal [Savitzky and Golay 1964], com janela de cinco meses e polinômio de grau 2, que usa só o mês corrente e os anteriores. GOES-16 e OISST não passam por agregação mensal nem por suavização.
+A entrada $x_t$ é formada preenchendo lacunas com a última observação válida do pixel (LOCF, *last observation carried forward*). Posições anteriores à primeira observação permanecem ausentes. Nas séries mensais, aplica-se Savitzky–Golay causal, com janela de cinco meses e polinômio de grau dois, avaliado na extremidade final da janela [Savitzky e Golay, 1964]. O preparo do GOES-16 e do OISST preserva suas grades temporais e aplica o controle de qualidade específico do produto.
 
-O Sentinel-1 e a banda vermelha do Sentinel-2 passam de 10 para 20 m por média ponderada, com filtro triangular 4×4. No Sentinel-1, essa reamostragem já reduz o *speckle*: o número equivalente de *looks*, medido em oito cenas, sobe de 6,5 para 15.
+O Sentinel-1 e a banda vermelha do Sentinel-2 são reamostrados de 10 para 20 m por média ponderada com filtro triangular $4\times4$. A reamostragem é a única etapa do preparo que atua sobre o *speckle* do Sentinel-1. O alvo preserva a unidade física original, e a seleção de cenas segue a ordenação pela fração mascarada. A elegibilidade na análise é definida pelo suporte observável de cada cubo (Seção 6).
 
-O preparo não inclui transformação do alvo, filtro de cena, dilatação da máscara nem filtro de *speckle* próprio. Também não há limite de qualidade por região, e todas as regiões entram no estudo.
+A **origem** é o último passo disponível para prever o seguinte. A **persistência** repete a última observação, e o *naive* sazonal usa a observação de um ciclo anterior. A calibração e a avaliação usam a observação aprovada pelo controle de qualidade, $y_t$, enquanto o ajuste usa a entrada preparada, $x_t$.
 
-## 3. Componentes do SPARC-Net
+## 3. Arquitetura e ajuste do SPARC-Net
 
-A Figura 3 mostra o fluxo do SPARC-Net, da entrada à previsão final.
+![Diagrama da arquitetura do SPARC-Net](figures/diagrama_sparcnet.png)
 
-![Diagrama do SPARC-Net](figures/diagrama_sparcnet.png)
+*Figura 3. Preparo causal, base regional, geração dos resíduos prequenciais, correções sazonais e convolucionais e avaliação com o alvo observado.*
 
-*Figura 3. SARIMA pooled, resíduos prequenciais, termo sazonal, CNN sobre o resíduo restante e composição da previsão.*
+### Cortes, base e resíduos prequenciais
 
-**Base.** Na validação, o corte fica no fim do treino (70% da série). No teste, passa ao fim da validação (85%), e a base, a CNN e os pesos são reajustados. Para gerar os resíduos, o SARIMA *pooled* é ajustado uma vez na metade inicial do trecho anterior ao corte e, depois, prevê um passo de cada vez com os parâmetros congelados. Como essas previsões são feitas antes de se conhecer o valor previsto, seus resíduos são prequenciais.
+Cada série é dividida em ordem cronológica, com aproximadamente 70% para treino, 15% para validação e 15% para teste. Na validação, o prefixo de ajuste termina ao fim do treino. Após selecionar os hiperparâmetros, reajustam-se a base, a CNN e os pesos nos 85% iniciais. Na avaliação de um passo, o histórico do pixel é atualizado em cada origem, e os parâmetros permanecem fixos.
 
-**Entrada, resíduo e alvo.** A série preparada $`x_t`$ (com LOCF e suavização) é a entrada de todos os modelos, e a observação limpa $`y_t`$ é o alvo de todas as métricas. A base é ajustada em $`x`$, e o resíduo $`e_t = x_t - \widehat{x}^{B}_{t\mid t-1}`$ também é calculado sobre $`x`$. A perda da CNN só usa as posições em que $`x_t`$ veio de uma observação, e não de LOCF, mas o valor dessas posições ainda é o suavizado. A calibração dos pesos e a avaliação comparam a previsão com $`y_{t+1}`$. Sem transformação de escala, as duas séries têm a mesma unidade, o que não as torna iguais.
+Para gerar a sequência residual em um prefixo de ajuste, estima-se o SARIMA *pooled* na primeira metade desse prefixo. Com os parâmetros congelados, prevê-se um passo de cada vez na metade restante. O resíduo prequencial é $e_t=x_t-\widehat{x}^{B}_{t\mid t-1}$, com a previsão registrada antes de observar $x_t$. A base usada na previsão final é reajustada com todo o prefixo.
 
-**Período sazonal.** O termo sazonal usa $`m = 12`$ nos produtos mensais, $`m = 16`$ no GOES-16 (ciclo diário em passos de 90 minutos) e $`m = 365`$ no OISST (ciclo anual em passos diários).
+O termo sazonal é $s_t=e_{t-m}$ quando o resíduo defasado é observado e finito, e vale zero nos demais casos. O período nominal é $m=12$ nas séries mensais, $m=16$ no GOES-16 e $m=365$ no OISST. Os dois últimos correspondem a um ciclo diário nominal em passos de 90 minutos e a um ciclo anual aproximado em passos diários, respectivamente. Após ponderar o termo sazonal, o alvo da CNN é $u_t=e_t-a_s s_t$.
 
-**Entrada da CNN.** A rede recebe 3L + 1 canais:
+### Entrada e busca da CNN
+
+A rede estima o mapa seguinte de resíduos a partir de $L$ mapas anteriores. Os $3L+1$ canais se distribuem da seguinte forma.
 
 | Canais | Conteúdo |
-|---|---|
-| L | mapas do resíduo restante, divididos pela raiz do valor quadrático médio dos resíduos de treino (ou por 1, se ela for nula) |
-| L | máscaras de validade temporal |
-| L | máscaras de valor observado ou preenchido |
-| 1 | máscara de domínio, com os pixels que têm valor no recorte (no OISST, o mar) |
+|---:|---|
+| $L$ | Mapas de $u$ divididos pela raiz do valor quadrático médio dos resíduos de treino, com divisor 1 se essa quantidade for nula |
+| $L$ | Máscaras de validade temporal |
+| $L$ | Máscaras que distinguem valores observados de valores preenchidos |
+| 1 | Máscara do domínio válido do recorte, como a superfície oceânica elegível no OISST |
 
-A perda é o erro quadrático médio sobre os alvos observados do domínio.
-
-**Busca de hiperparâmetros da CNN.**
+A perda quadrática média é calculada no resíduo normalizado, sobre posições observadas, finitas e pertencentes ao domínio. O alvo residual é calculado a partir de $x_t$, que, nos produtos mensais, já passou pela suavização. A saída é reconvertida à unidade do produto antes da composição com a base e o termo sazonal.
 
 | Hiperparâmetro | Valores |
 |---|---|
-| Janela L | 6 ou 12 |
-| Núcleo k | 3, 5 ou 7 |
+| Janela $L$ | 6 ou 12 |
+| Núcleo espacial $k\times k$ | $k = 3, 5$ ou $7$ |
 | Camadas ocultas | 1 a 4, com ou sem dilatação |
 | Canais ocultos | 8 a 64 |
-| Taxa de aprendizado | 10⁻⁴ a 3×10⁻³ (escala log) |
-| Decaimento de pesos | 10⁻⁶ a 10⁻² (escala log) |
+| Taxa de aprendizado | $10^{-4}$ a $3\times10^{-3}$, em escala logarítmica |
+| Decaimento de pesos | $10^{-6}$ a $10^{-2}$, em escala logarítmica |
 
-As combinações que não cabem no menor recorte são descartadas.
+Cada configuração é verificada quanto à compatibilidade com o tamanho do recorte. Na ablação espacial, todas as convoluções têm núcleo $1\times1$, inclusive a de saída. A busca usa o mesmo orçamento e os demais graus de liberdade, com tamanho de núcleo fixo. Como a ablação também reduz o número de parâmetros, a QP2 compara as duas arquiteturas e sua interpretação leva em conta essa diferença de capacidade.
 
-**Treino e pesos.** As janelas de resíduo anteriores ao corte são divididas em ordem de tempo, com 40% para treino, 30% para parada antecipada e 30% para calibrar os pesos $`a_s`$ e $`a_c`$, e a parada e a calibração têm ao menos três janelas cada. As primeiras $`\max(L, m)`$ posições só servem de entrada, de modo que as duas janelas da busca ($`L`$ = 6 ou 12) usam a mesma partição. Em caso de empate entre pesos, prevalece o menor. No treino e na parada, o termo sazonal de cada data usa só datas anteriores e vale zero quando não há data anterior. A última camada começa zerada, e a correção permanece nula quando nenhuma época supera o preditor nulo. O SPARC-Net e a ablação sem a CNN usam o mesmo $`a_s`$, e com $`a_c = 0`$ a previsão do SPARC-Net é exatamente a da ablação. Por isso, no trecho de calibração, o SPARC-Net não fica pior que essa ablação. Fora desse trecho a garantia deixa de valer, e cabe ao teste decidir. A distribuição de $`a_s`$ e $`a_c`$ entre regiões, incluída a fração de regiões com $`a_c = 0`$, será relatada por produto e semente. Como $`a_c`$ é escolhido na calibração, uma análise restrita às regiões com a CNN ativa seria apenas exploratória.
+### Janelas e calibração dos pesos
 
-A tabela abaixo dá o número de janelas mensais de cada trecho, pelas regras de corte acima, com as séries completas até outubro de 2026. O GPP, a série mais curta, ainda tem cinco janelas de treino na validação e oito no teste, cada uma com o mapa inteiro da região.
+As primeiras $\max(L,m)$ posições residuais dão contexto às janelas. As origens restantes são divididas cronologicamente em cerca de 40% para treino, 30% para parada antecipada e 30% para calibração. Reserva-se um mínimo de três janelas em cada etapa. Como $m=12$ nas séries mensais, os valores candidatos de $L$ têm o mesmo suporte estrutural. A tabela mostra as contagens nominais derivadas das séries completas. A quantidade efetiva de alvos depende das máscaras em cada cubo.
 
-| Produto | Meses | Treino, parada e calibração (validação) | Treino, parada e calibração (teste) |
-|---|---|---|---|
-| GPP | 70 | 5, 4 e 4 | 8, 5 e 5 |
-| Landsat e CBERS | 82 | 7, 5 e 5 | 9, 7 e 7 |
-| LST e LAI | 94 | 9, 6 e 6 | 12, 8 e 8 |
-| Sentinel-2 | 136 | 14, 11 e 11 | 18, 14 e 14 |
-| Sentinel-1 (VH e VH/VV) | 144 | 16, 11 e 11 | 19, 15 e 15 |
-| NDVI MODIS | 320 | 40, 30 e 30 | 50, 37 e 37 |
+| Produto | Meses | Treino / parada / calibração antes da validação | Treino / parada / calibração antes do teste |
+|---|---:|---:|---:|
+| GPP | 70 | 5 / 4 / 4 | 8 / 5 / 5 |
+| Landsat e CBERS | 82 | 7 / 5 / 5 | 9 / 7 / 7 |
+| LST e LAI | 94 | 9 / 6 / 6 | 12 / 8 / 8 |
+| Sentinel-2 | 136 | 14 / 11 / 11 | 18 / 14 / 14 |
+| Sentinel-1, VH e VH/VV | 144 | 16 / 11 / 11 | 19 / 15 / 15 |
+| NDVI MODIS | 320 | 40 / 30 / 30 | 50 / 37 / 37 |
 
-**Ablação 1×1.** Todas as convoluções, inclusive a de saída, são 1×1, de modo que a rede deixa de ver os vizinhos. A busca é a mesma do SPARC-Net, sem o tamanho do núcleo. Como a rede 1×1 também tem menos parâmetros, a QP2 compara as duas arquiteturas e não isola o efeito da vizinhança.
+Para construir as janelas de treino e parada, o peso sazonal de cada origem é calibrado com alvos anteriores a ela, usando a escala MASE calculada no prefixo de ajuste. O mesmo peso é aplicado ao histórico e ao alvo da janela. A última camada da rede é inicializada com correção zero. Esse estado é preservado quando nenhuma época melhora a perda de parada em relação ao preditor nulo.
 
-## 4. Ordens e hiperparâmetros
+Os pesos $a_s$ e $a_c$ são calibrados por região na grade $\{0;\,0{,}25;\,0{,}5;\,1\}$, pelo MASE calculado sobre $y$ nos mesmos pares pixel–origem. Seleciona-se primeiro $a_s$ e, com esse valor fixo, usa-se $a_c>0$ somente quando ele reduz o MASE em relação a $a_c=0$. Empates favorecem o menor peso. A previsão de um passo é
 
-A família ARIMA (SARIMA, ARIMA e STARIMA) dispensa busca separada, porque a ordem é escolhida dentro de cada ajuste, só com os dados desse ajuste. A diferenciação `d` é escolhida pelo teste KPSS, e a sazonal `D`, pela força sazonal, por votação em até 128 séries. As demais ordens saem da busca em escada [Hyndman and Khandakar 2008], com tetos p, q ≤ 3 e P, Q ≤ 1.
+$$
+\widehat y^P_{t+1\mid t}
+=\widehat x^B_{t+1\mid t}+a_s s_{t+1}+a_c\widehat u_{t+1\mid t}.
+$$
 
-**Estimador *pooled*.** Na região $`r`$, os coeficientes $`\theta_r`$ (AR, MA, sazonais e um intercepto) são comuns a todos os pixels, e cada pixel guarda o próprio estado, isto é, suas defasagens e resíduos passados. Os coeficientes minimizam a soma condicional de quadrados nos pixels de ajuste,
+Com $a_c=0$, a previsão coincide com a da ablação sazonal $S$. A QP1 avalia a política que pode ativar a CNN em função da calibração. O efeito no teste será estimado em todas as regiões elegíveis, e a distribuição dos pesos, incluindo a fração de regiões com $a_c=0$, será relatada por produto e semente. A análise restrita às regiões em que a CNN foi ativada é exploratória.
 
-```math
-\widehat{\theta}_r = \arg\min_{\theta} \sum_{i \in \mathcal{P}_r} \sum_{t \in \mathcal{T}_i} \left( x_{i,t} - \widehat{x}_{i,t\mid t-1}(\theta) \right)^2 ,
-```
+## 4. Seleção de ordens e hiperparâmetros
 
-em que $`\mathcal{P}_r`$ é uma grade regular com um pixel a cada quatro (passo 2 nas linhas e nas colunas) e $`\mathcal{T}_i`$ reúne as datas observadas do pixel $`i`$ depois das defasagens iniciais, no mesmo suporte para todos os candidatos. A previsão cobre todos os pixels da região. A ordem é a de menor AICc regional, um só para a região,
+No ARIMA, no SARIMA e no STARIMA, a seleção de ordens ocorre dentro do prefixo de ajuste. Usa-se KPSS para $d$ e a força sazonal para $D$ quando aplicável, com votação em até 128 séries. As demais ordens são escolhidas por busca em escada [Hyndman e Khandakar, 2008], com $p,q\leq3$ e $P,Q\leq1$ na parte sazonal.
 
-```math
-\mathrm{AICc} = n \ln\!\left(\frac{\mathrm{SQ}}{n}\right) + 2k + \frac{2k(k+1)}{n-k-1},
-```
+No SARIMA *pooled*, os coeficientes autorregressivos, de médias móveis, sazonais e de intercepto são compartilhados na região. Cada pixel mantém o próprio estado. O ajuste minimiza a soma condicional de quadrados em uma subgrade regular com passo dois nas linhas e nas colunas. Seja $\mathcal P_r$ o conjunto de pixels de ajuste na região $r$, e $\mathcal T_i$ o conjunto de posições observadas do pixel $i$ após as defasagens iniciais. A função objetivo é
 
-em que SQ é a soma de quadrados acima, $`n`$ o número de parcelas dessa soma e $`k = p + q + P + Q + 1`$. Essa é a verossimilhança gaussiana condicional do conjunto, que trata os resíduos dos pixels como independentes. O AICc serve, portanto, para ordenar candidatos no mesmo suporte, e não como medida absoluta de ajuste.
+$$
+\widehat\theta_r=\arg\min_\theta
+\sum_{i\in\mathcal P_r}\sum_{t\in\mathcal T_i}
+\bigl(x_{i,t}-\widehat x_{i,t\mid t-1}(\theta)\bigr)^2.
+$$
 
-Nos demais modelos, os hiperparâmetros são selecionados pelo Optuna [Akiba et al. 2019], com amostrador TPE, em até 30 tentativas por modelo, cada uma em até 32 pixels sorteados por região. Cada tentativa é ajustada no treino e avaliada na validação, sem acesso ao teste. Como o erro de validação fica otimista pela seleção, as conclusões virão apenas do teste.
+As ordens candidatas são comparadas no mesmo suporte. Os parâmetros selecionados são aplicados a todos os pixels elegíveis da região. Com $\mathrm{SQ}$ como a soma de quadrados dos resíduos e $n$ como o número de parcelas elegíveis, o critério regional é
 
-## 5. Modelos comparados
+$$
+\mathrm{AICc}
+=n\ln\!\left[\max\!\left(\frac{\mathrm{SQ}}{n},10^{-12}\right)\right]
++2k+\frac{2k(k+1)}{n-k-1}.
+$$
+
+Na regra V5, $k$ inclui a variância residual comum, além dos coeficientes do modelo. Assim, $k=p+q+2$ para o ARIMA e $k=p+q+P+Q+2$ para o SARIMA com intercepto regional. Exige-se $n>k+1$. O critério usa a aproximação gaussiana condicional com variância comum e serve para ordenar candidatos no mesmo suporte. A inferência usa grupos espaciais (Seção 7).
+
+Nos modelos com busca de hiperparâmetros, usa-se o amostrador TPE do Optuna [Akiba et al., 2019], com até 30 tentativas por braço e região e até 32 pixels sorteados por região. Nos modelos de mapa, a amostragem restringe as posições usadas na busca e preserva os pixels de contexto. Cada tentativa é ajustada no treino e avaliada na validação. As sementes 42, 52 e 62 são usadas nos métodos estocásticos. Os resultados do teste são obtidos com a configuração congelada.
+
+## 5. Modelos e comparações
+
+As QP1 e QP2 formam a família de 18 contrastes confirmatórios, dois por produto terrestre. A QP1 compara $P$ com $S$, e a QP2 compara $P$ com $A$. A QP3 inclui os demais métodos e as análises em GOES-16 e OISST.
 
 | Papel | Modelos |
 |---|---|
-| Método proposto | SPARC-Net ($`P`$) |
-| Ablações | SPARC-Net sem a CNN, com $`a_c=0`$ ($`S`$), que equivale ao SARIMA *pooled* com termo sazonal, e SPARC-Net 1×1 ($`A`$) |
-| Base | SARIMA *pooled* sem correção |
-| Referências estatísticas | naive sazonal, ARIMA *pooled* e STARIMA *pooled* |
-| Variante exploratória | SPARC-Net só com a convolução de saída (CNN linear) |
-| Referências diretas, sem base estatística | LightGBM [Ke et al. 2017], LSTM [Hochreiter and Schmidhuber 1997] e DLinear [Zeng et al. 2023] |
-| Referências espaço-temporais | Earthformer [Gao et al. 2022] e CorrDiff adaptado [Mardani et al. 2025], com U-Net seguida de difusão no resíduo |
-| Auxiliares, fora dos ranks | persistência e U-Net |
+| Método proposto | SPARC-Net ($P$) |
+| Ablações | Correção sazonal com $a_c=0$ ($S$) e SPARC-Net com convoluções $1\times1$ ($A$) |
+| Base | SARIMA *pooled* ($B$) |
+| Referências estatísticas | *Naive* sazonal, ARIMA *pooled* e STARIMA *pooled* |
+| Variante exploratória | SPARC-Net com apenas a convolução de saída, linear |
+| Referências diretas | LightGBM [Ke et al., 2017], LSTM [Hochreiter e Schmidhuber, 1997] e DLinear [Zeng et al., 2023] |
+| Referências espaço-temporais | Earthformer [Gao et al., 2022] e CorrDiff adaptado [Mardani et al., 2025], com U-Net e difusão residual |
+| Auxiliares | Persistência e U-Net, usadas como referências auxiliares e fora dos postos principais |
 
-São 13 modelos comparados, os da Tabela 2 do artigo, e dois auxiliares. Earthformer e CorrDiff entram nos ranks se, na validação, o MASE da melhor tentativa não ultrapassar 1,10 vez o da persistência nos mesmos pixels. O filtro vale só para eles porque são os únicos modelos de mapa sem base estatística, feitos para conjuntos grandes, que podem não aprender a tarefa com poucas janelas mensais. Os modelos que excederem o limite continuarão nas tabelas e nos contrastes descritivos, fora dos ranks, e os ranks também serão calculados sem o filtro, como sensibilidade. Uma falha técnica (cubo sem previsão válida) é relatada à parte do não cumprimento desse critério. Os dois modelos foram adaptados à previsão de um passo, e seus resultados não reproduzem os dos artigos originais, cujas tarefas são outras.
+A comparação inclui 13 modelos e dois auxiliares. Earthformer e CorrDiff são adaptados à previsão de um passo. Eles entram na ordenação principal se a razão entre o MASE médio regional da melhor tentativa e o da persistência nos mesmos pixels de validação for de até $1{,}10$. O filtro se aplica a essas adaptações, concebidas para tarefas de mapa com maior disponibilidade de dados. Os resultados dos dois métodos são relatados nas tabelas descritivas, inclusive quando o critério de inclusão nos postos é descumprido. Uma falha técnica é registrada separadamente.
 
-As comparações abaixo são descritivas, sem ajuste por múltiplos testes:
-
-| Comparação | O que mostra |
+| Comparação exploratória | Interpretação |
 |---|---|
-| SARIMA com e sem termo sazonal | efeito da correção sazonal |
-| SARIMA × ARIMA | efeito da parte sazonal da base |
-| STARIMA × ARIMA | efeito dos vizinhos na base (os dois também diferem no intercepto) |
-| SPARC-Net × cada referência | posição do método, inclusive frente à CNN linear |
+| $S$ × $B$ | Efeito do termo sazonal residual |
+| SARIMA × ARIMA | Efeito da sazonalidade na base |
+| STARIMA × ARIMA | Diferenças associadas à vizinhança e à forma de tratar o intercepto |
+| SPARC-Net × referências e variante linear | Desempenho relativo em erro, disponibilidade de previsão e custo |
 
-## 6. Métricas
+## 6. Métricas, cobertura e custo
 
-**MASE.** Para cada pixel e cada modelo $`K`$ (aqui, qualquer modelo), a escala q e o MASE são
+### Erro e suporte pareado
 
-```math
-q = \frac{1}{\lvert\mathcal{E}\rvert} \sum_{v\in\mathcal{E}} \left\lvert y_v - y_{v-1} \right\rvert,
+Para cada pixel, $\mathcal E$ reúne pares de posições consecutivas do prefixo de ajuste com ambas as observações válidas. A escala $q$ e o MASE do modelo $K$ são
+
+$$
+q=\frac{1}{|\mathcal E|}\sum_{v\in\mathcal E}|y_v-y_{v-1}|,
 \qquad
-\mathrm{MASE}_K = \frac{1}{\lvert\mathcal{O}\rvert\, q} \sum_{t\in\mathcal{O}} \left\lvert y_{t+1} - \widehat{y}^{K}_{t+1\mid t} \right\rvert,
-```
+\mathrm{MASE}_K=\frac{1}{|\mathcal O|\,q}\sum_{t\in\mathcal O}
+\left|y_{t+1}-\widehat y^K_{t+1\mid t}\right|.
+$$
 
-em que $`\mathcal{E}`$ reúne os pares consecutivos observados do ajuste (no mínimo 12) e $`\mathcal{O}`$ as datas com alvo observado comum aos modelos comparados (no mínimo 4). Nos modelos com sementes, usa-se a média das três sementes por pixel. O pixel com menos de 12 pares fica fora da avaliação de todos os modelos, e uma escala nula, que só ocorre em série constante, é trocada por 10⁻⁸, como no MASE usual. O suporte principal de cada contraste é o do par comparado, e o suporte comum a todos os modelos entra como sensibilidade. Previsão ausente reduz a cobertura e nunca conta como erro zero, e o cubo sem nenhuma previsão válida conta como falha. MASE igual a 1 indica erro igual à variação média entre datas vizinhas do ajuste, o que não equivale a empatar com a persistência no teste. Esse empate é medido pela melhora frente à persistência (tabela abaixo).
+Exigem-se pelo menos 12 pares para a escala, $q$ positivo e finito e, no mínimo, quatro origens em $\mathcal O$ com alvo observado e previsão válida em ambos os modelos. Pixels com escala nula ou indefinida são inelegíveis para todos os braços. Para métodos estocásticos, toma-se a média dos erros absolutos entre as sementes por pixel e origem. Os pixels elegíveis recebem peso igual no centro, e os centros recebem peso igual no produto. A análise primária usa o suporte de cada par. A interseção das previsões válidas dos modelos disponíveis é usada como análise de sensibilidade.
 
-| Métrica | Por que usar |
+| Métrica | Interpretação |
 |---|---|
-| MASE [Hyndman and Koehler 2006] | é escalonado e permite juntar NDVI, temperatura e retroespalhamento |
-| MAE | mostra o mesmo erro na unidade do produto |
-| Cobertura e falhas | um erro menor obtido sobre menos alvos não estabelece vantagem |
-| Custo (tempo de busca, ajuste e previsão) | mostra quanto custa cada redução de erro |
-| Fronteira de Pareto entre MASE e tempo | aponta, por produto, os modelos não dominados em erro e custo |
-| Melhora frente à persistência (1 − MAE/MAE da persistência) | zero indica empate com repetir o último valor, e valores positivos indicam erro menor |
-| Ranks médios do MASE [Demšar 2006] | ordenam os modelos entre produtos, de forma descritiva |
+| MASE [Hyndman e Koehler, 2006] | Erro escalonado pela variação média entre observações adjacentes do prefixo de ajuste |
+| MAE | Erro absoluto médio na unidade do produto |
+| Cobertura e falhas | Fração de alvos observados com previsão e número de cubos sem previsão válida |
+| Custo | Tempo de parede de busca, ajuste e previsão |
+| Ganho frente à persistência | $1-\mathrm{MAE}_K/\mathrm{MAE}_{\mathrm{persistência}}$ no mesmo suporte |
+| Posto médio de MASE [Demšar, 2006] | Ordenação descritiva dos métodos entre produtos |
 
-**Erro e custo.** Um modelo domina outro quando não é pior em MASE nem em tempo e é melhor em ao menos um dos dois. A fronteira de Pareto de cada produto reúne os modelos que nenhum outro domina, com tempo total de busca, ajuste e previsão no mesmo hardware e MASE no suporte comum. O tempo de um híbrido inclui o da sua base. Cobertura e falhas acompanham a fronteira, e ela descreve compromissos sem impor um limiar de custo. Num produto, a correção não compensa quando um modelo mais barato domina o SPARC-Net. Quando o SPARC-Net não é dominado, a escolha depende de quanto o usuário aceita pagar pelo ganho.
+MASE igual a 1 significa que o erro tem a mesma magnitude que a variação média adjacente do ajuste. O empate com a persistência no teste é indicado por ganho igual a zero na comparação direta com esse método, quando o denominador é positivo. A ausência de previsão é contabilizada na cobertura e nas falhas. O erro usa as previsões válidas no suporte pareado.
 
-Para auditoria, ficam registrados o commit do código, o hash da configuração, partições, máscaras, datas, hiperparâmetros, sementes, previsões, falhas, custos e ambiente, e a configuração, os contrastes e as regras de análise são congelados antes da abertura do teste.
+### Erro e custo
 
-## 7. Testes estatísticos
+O tempo é medido no mesmo hardware por região e etapa. A fronteira de Pareto usa, por produto, o MASE em suporte comum e o tempo total de busca, ajuste e previsão no mesmo conjunto de regiões. O custo de execução independente de um híbrido inclui sua base. Um método domina outro quando melhora um critério e tem desempenho igual ou melhor no outro. A cobertura e as falhas acompanham a fronteira, que identifica onde uma alternativa de menor custo domina o SPARC-Net. Quando várias alternativas ficam na fronteira, a escolha depende do compromisso entre erro e tempo.
 
-**Bootstrap em blocos.** O ganho $`G_{PK} = 1 - \overline{\mathrm{MASE}}_P / \overline{\mathrm{MASE}}_K`$ é positivo quando o SPARC-Net erra menos que a ablação $`K`$. O intervalo de confiança de 95% de $`G_{PK}`$ vem de um *bootstrap* hierárquico e pareado [Künsch 1989]. Cada uma das 2.000 réplicas sorteia, com reposição, os grupos espaciais e, dentro de cada grupo, os blocos contíguos de origens, que não se sobrepõem e são os mesmos para todas as regiões do grupo e todos os modelos. O bloco tem tamanho $`b = \max(2, \lceil n_{\mathrm{val}}^{1/3} \rceil)`$, em que $`n_{\mathrm{val}}`$ é o número de datas de validação da região (3 ou 4 meses nos produtos terrestres), fixado antes do teste. Cada região pesa igual na média, e o IC vai do percentil 2,5% ao 97,5% das réplicas. Nos produtos terrestres, cada grupo tem uma só região, e o estimando, o *bootstrap* e o teste usam os mesmos pesos. Num grupo com várias regiões, como pode ocorrer no GOES-16 e no OISST, a diferença do grupo é a média das suas regiões. Os ICs são individuais por contraste, e o ajuste de Holm vale só para os $`p`$.
+## 7. Análise estatística
 
-**Troca de sinais.** Para cada grupo espacial $`g`$, $`D_g`$ é a diferença de MASE entre os dois modelos, e $`n`$ é o número de grupos. O valor $`p`$ [Canay et al. 2017] é a fração das trocas de sinal cuja média é tão extrema quanto a observada:
+### Grupos espaciais e efeito
 
-```math
-p = \frac{1}{2^n} \sum_{\varepsilon\in\lbrace -1,+1\rbrace^n} \mathbf{1}\!\left[\, \left\lvert \tfrac{1}{n}\textstyle\sum_{g} \varepsilon_g D_g \right\rvert \ge \left\lvert \tfrac{1}{n}\textstyle\sum_{g} D_g \right\rvert \,\right]
-```
+A unidade de reamostragem é o grupo espacial. Recortes com sobreposição de área, inclusive por meio de um recorte intermediário, são reunidos no mesmo grupo. Os contrastes terrestres têm até 14 grupos elegíveis. Sejam $\overline{\mathrm{MASE}}_P$ e $\overline{\mathrm{MASE}}_K$ as médias regionais dos dois métodos no suporte do par. O ganho relativo é
 
-Recortes sobrepostos contam como um só grupo, e até 16 grupos os $`2^n`$ padrões de sinal são enumerados, com $`p`$ exato. O teste supõe que, sob $`H_0`$, a distribuição conjunta das diferenças não muda quando se trocam os sinais de qualquer subconjunto de grupos [Canay et al. 2017], o que pede diferenças simétricas e grupos aproximadamente independentes. A distância mínima e o agrupamento reduzem a dependência entre grupos, sem eliminá-la. A simetria e a dependência espacial serão examinadas na validação, o que não garante a validade do teste nos dados de teste.
+$$
+G_{PK}=1-\frac{\overline{\mathrm{MASE}}_P}{\overline{\mathrm{MASE}}_K}.
+$$
 
-Com $`n`$ grupos, o menor $`p`$ possível é $`2/2^n`$, ou 2/16.384 com 14 grupos. Com 3 grupos ele sobe para 0,25, e o teste não rejeita a 0,05 com dado algum. Por isso, o OISST, com um grupo por regime, é tratado como exploratório. Na família de 18 contrastes, o primeiro limiar de Holm é 0,05/18 ≈ 0,0028, e só com 10 grupos ou mais (2/1.024 ≈ 0,0020) um contraste pode passar por ele. Nos produtos terrestres, os 14 grupos (Seção 1) põem o menor $`p`$ possível, 2/16.384 ≈ 0,00012, abaixo desse limiar. O número de grupos de cada produto será relatado com o contraste.
+Valores positivos favorecem $P$. Se o MASE do comparador for nulo ou indefinido, registra-se o ganho como indefinido e relata-se a diferença absoluta quando ela puder ser calculada.
 
-**Regra de decisão.** Cada contraste tem três desfechos possíveis.
+### Teste bilateral de troca de sinais
+
+Seja $D_g$ a soma das diferenças de MASE das regiões elegíveis do grupo $g$, com $n$ grupos e $N_R$ regiões elegíveis. A troca de um sinal por grupo conserva o peso igual por região. Com até 16 grupos, enumeram-se as $2^n$ combinações, e o valor de $p$ é
+
+$$
+p=\frac{1}{2^n}\sum_{\varepsilon\in\{-1,+1\}^n}
+\mathbf{1}\!\left[
+\left|\frac{1}{N_R}\sum_g \varepsilon_g D_g\right|
+\ge
+\left|\frac{1}{N_R}\sum_g D_g\right|
+\right].
+$$
+
+A validade do teste depende de a distribuição conjunta das diferenças, sob a hipótese nula, ser invariável às trocas de sinais consideradas [Canay et al., 2017]. A independência entre grupos e a simetria das diferenças são condições suficientes para essa invariância. A plausibilidade dessas condições será examinada na validação. A separação geográfica e o agrupamento por sobreposição reduzem parte da dependência.
+
+Sem empates adicionais no extremo da distribuição, o menor $p$ bilateral é $2/2^n$. Com três grupos, o mínimo é 0,25. Com 14, é $2/2^{14}\approx0{,}00012$. O primeiro limiar de Holm na família de 18 contrastes é $0{,}05/18\approx0{,}0028$, atingível a partir de 10 grupos. Esses limites descrevem a resolução do teste. O número efetivo de grupos acompanha cada contraste.
+
+### Intervalo de confiança
+
+O intervalo de confiança (IC) de 95% de $G_{PK}$ usa 2.000 réplicas de *bootstrap* hierárquico pareado, inspirado na reamostragem temporal em blocos [Künsch, 1989]. Em cada réplica sorteiam-se, com reposição, grupos espaciais e blocos de origens dentro dos grupos. As origens avaliáveis são ordenadas em blocos não sobrepostos, e o último bloco pode ser mais curto. O sorteio é compartilhado pelos modelos e pelos centros do mesmo grupo, por posição do bloco. As regiões sorteadas têm peso igual.
+
+O comprimento é $b=\max\{2,\lceil(\max_r n_{\mathrm{val},r})^{1/3}\rceil\}$, com $n_{\mathrm{val},r}$ como o número de passos de validação da região $r$. Fixam-se a regra e os metadados de validação antes do teste. Nas séries terrestres completas, obtêm-se blocos de três ou quatro origens mensais. Os limites do IC são os percentis 2,5% e 97,5% das réplicas. Quando alguma réplica gera ganho relativo indefinido, o IC relativo é registrado como indefinido. O ajuste por multiplicidade incide sobre os valores de $p$, e os ICs são individuais por contraste.
+
+### Regra de decisão e sensibilidade
+
+Holm (1979) ajusta os 18 valores de $p$ da família confirmatória. A regra combina três desfechos para contrastes avaliáveis [Jones e Tukey, 2000] com a exigência de concordância entre teste e IC.
 
 | Desfecho | Condição |
 |---|---|
-| SPARC-Net melhor | todo o IC de $`G_{PK}`$ acima de zero e $`p`$ ajustado por Holm menor que 0,05 |
-| SPARC-Net pior | todo o IC de $`G_{PK}`$ abaixo de zero e $`p`$ ajustado menor que 0,05 |
-| Inconclusivo | qualquer outro caso, inclusive IC que contém zero |
+| SPARC-Net melhor | $p$ ajustado $<0{,}05$ e IC de $G_{PK}$ inteiramente acima de zero |
+| SPARC-Net pior | $p$ ajustado $<0{,}05$ e IC de $G_{PK}$ inteiramente abaixo de zero |
+| Inconclusivo | Contraste avaliável sem evidência suficiente para concluir pela direção do efeito |
 
-Um desfecho só é declarado quando todos os contrastes foram calculados, o plano foi congelado antes do teste e há ao menos dois grupos espaciais. O protocolo não exige ganho mínimo, e $`G_{PK}`$ e seu IC são relatados qualquer que seja o desfecho. Um resultado inconclusivo indica falta de evidência sobre o sinal da diferença, e não equivalência, que exigiria uma margem prática fixada antes do teste.
+Declarações direcionais exigem plano congelado antes do teste, família confirmatória completa e pelo menos dois grupos elegíveis. Contrastes com ganho, IC ou valor de $p$ indefinidos são registrados como casos não avaliáveis, com seu motivo e a diferença absoluta quando disponível. O ganho e seu IC dão a magnitude e a incerteza do efeito [Arcuri e Briand, 2011; Wasserstein e Lazar, 2016]. Demonstrar equivalência exigiria um procedimento próprio com margem prática predefinida.
 
-**Sensibilidade.** Antes do teste, ficam declaradas três análises de sensibilidade, todas descritivas e fora da família confirmatória:
+As análises de sensibilidade são descritivas. Repetem-se os contrastes deixando um grupo de fora por vez e usando o suporte comum aos modelos disponíveis. Na QP3, os postos também são calculados com Earthformer e CorrDiff incluídos independentemente do filtro de validação.
 
-- cada contraste refeito sem um grupo espacial de cada vez, para medir o peso de cada grupo
-- os contrastes no suporte comum a todos os modelos, além do suporte do par
-- os ranks da QP3 sem o filtro de 1,10 vez a persistência.
-
-**Origem da regra.** A regra combina convenções da literatura com uma escolha própria deste protocolo. Os três desfechos vêm da formulação de Jones e Tukey [2000], em que o teste conclui pelo sinal da diferença, em um sentido ou no outro, ou se abstém de concluir. Relatar o tamanho do efeito junto do $`p`$ segue a recomendação de Arcuri e Briand [2011] para comparações de algoritmos em engenharia de software e a declaração da ASA de que o $`p`$ não mede o tamanho nem a importância de um efeito [Wasserstein and Lazar 2016]. O nível de 0,05, o IC de 95% e o ajuste de Holm [Holm 1979] para os 18 contrastes são convenções usuais. A escolha própria do protocolo está em exigir que dois procedimentos de natureza diferente concordem. O teste de troca de sinais [Canay et al. 2017] não depende da forma da distribuição das diferenças, mas supõe que seus sinais possam ser trocados sob $`H_0`$, e o *bootstrap* em blocos [Künsch 1989] preserva a dependência temporal. Com poucos grupos, os dois podem discordar, e exigir a concordância torna a regra mais conservadora.
+Para auditoria, serão preservados o identificador da versão de código, o hash da configuração, as partições, as origens, as máscaras de elegibilidade, as sementes, os hiperparâmetros, as previsões, as falhas, os tempos e a descrição do ambiente. A configuração, a família de contrastes e as regras de análise são congeladas antes do acesso ao teste.
 
 ## 8. STARIMA e variante linear
 
-**STARIMA.** O STARIMA [Pfeifer and Deutsch 1980] é um ARIMA que também considera os vizinhos. Para o vetor $`\mathbf{z}_t`$ dos pixels da região, depois de $`d`$ diferenças,
+### STARIMA
 
-```math
-\mathbf{z}_t = \sum_{k=1}^{p} \left(\phi_{k0}\mathbf{I} + \phi_{k1}\mathbf{W}\right) \mathbf{z}_{t-k} + \sum_{k=1}^{q} \left(\theta_{k0}\mathbf{I} + \theta_{k1}\mathbf{W}\right) \boldsymbol{\varepsilon}_{t-k} + \boldsymbol{\varepsilon}_t ,
-```
+No STARIMA [Pfeifer e Deutsch, 1980], o vetor $\mathbf z_t$ dos pixels da região, após $d$ diferenças, é modelado por
 
-em que $`\mathbf{W}`$ faz a média dos vizinhos de torre válidos (cima, baixo, esquerda e direita). Sem vizinho válido, o pixel usa o próprio valor. As ordens espaciais valem 0 ou 1, uma para a parte AR ($`\phi_{k1}`$) e outra para a MA ($`\theta_{k1}`$), e, quando valem 0, esses coeficientes são nulos. O modelo não tem intercepto. Com $`d=0`$, cada pixel é centrado na média do próprio treino. Os parâmetros são comuns à região e estimados por soma condicional de quadrados, com estacionariedade e invertibilidade impostas.
+$$
+\mathbf z_t
+=\sum_{k=1}^{p}(\phi_{k0}\mathbf I+\phi_{k1}\mathbf W)\mathbf z_{t-k}
++\sum_{k=1}^{q}(\theta_{k0}\mathbf I+\theta_{k1}\mathbf W)\boldsymbol\varepsilon_{t-k}
++\boldsymbol\varepsilon_t.
+$$
 
-Em relação à formulação original, a ordem vem da busca em escada pelo AICc, no lugar da análise das autocorrelações espaço-temporais, e as ordens espaciais são as mesmas em todas as defasagens.
+A matriz $\mathbf W$ calcula a média dos vizinhos válidos de primeira ordem nas quatro direções ortogonais. Na ausência de vizinhos válidos, usa-se o valor do próprio pixel. As ordens espaciais AR e MA, $\lambda$ e $\mu$, assumem 0 ou 1 e valem para todas as defasagens temporais. Uma ordem zero fixa em zero os coeficientes espaciais do respectivo termo. Quando $d=0$, centra-se cada pixel pela média do histórico de ajuste e repõe-se essa média na previsão.
 
-**CNN linear.** É o SPARC-Net reduzido à camada de saída, sem camadas ocultas nem ativação, e serve para separar o ganho de ver os vizinhos do ganho de aprender com eles uma relação não linear. Tem busca própria e é exploratória.
+O ajuste por soma condicional de quadrados compartilha os parâmetros na região, com restrições de estacionariedade e invertibilidade. A média previamente calculada por pixel é tratada como parte fixa do preparo, e a especificação prescinde de intercepto. A busca em escada usa o AICc com $k=p(1+\lambda)+q(1+\mu)+1$, incluindo a variância residual comum.
+
+### Variante linear
+
+A variante linear mantém apenas a convolução de saída do corretor. A comparação exploratória com o SPARC-Net verifica se adicionar camadas ocultas e ativações melhora o desempenho em relação à correção espacial linear. Essa variante tem sua própria busca.
 
 ## Referências
 
-Esta lista traz só as obras não citadas no artigo. As demais constam das referências do artigo.
+A lista reúne as fontes adicionais citadas no suplemento. As referências compartilhadas estão no artigo.
 
-Akiba, T., Sano, S., Yanase, T., Ohta, T., and Koyama, M. (2019). Optuna: A next-generation hyperparameter optimization framework. In Proceedings of the 25th ACM SIGKDD International Conference on Knowledge Discovery & Data Mining, pages 2623–2631.
-
-Arcuri, A. and Briand, L. (2011). A practical guide for using statistical tests to assess randomized algorithms in software engineering. In Proceedings of the 33rd International Conference on Software Engineering (ICSE), pages 1–10. ACM.
-
-IBGE (2026). Biomas e sistema costeiro-marinho do Brasil. https://www.ibge.gov.br/geociencias/informacoes-ambientais/vegetacao/15842-biomas.html. Acesso em: 19 out. 2026.
-
-INPE (2026). CBERS/WFI: Level-4-SR, Data Cube. https://data.inpe.br/bdc/stac/v1/collections/CBERS-WFI-8D-1. Acesso em: 19 out. 2026.
-
-MapBiomas (2026). Metodologia MapBiomas: visão geral. https://brasil.mapbiomas.org/iniciativas-e-produtos/metodologia-mapbiomas/visao-geral/. Acesso em: 19 out. 2026.
-
-NOAA/NCEI (2026). Optimum Interpolation Sea Surface Temperature (OISST) v2.1. https://www.ncei.noaa.gov/products/optimum-interpolation-sst. Acesso em: 19 out. 2026.
-
-NOAA/NESDIS (2026). Advanced Baseline Imager (ABI). https://www.nesdis.noaa.gov/our-satellites/currently-flying/goes-east-west/advanced-baseline-imager-abi. Acesso em: 19 out. 2026.
-
-Savitzky, A. and Golay, M. J. E. (1964). Smoothing and differentiation of data by simplified least squares procedures. Analytical Chemistry, 36(8):1627–1639.
-
-Wasserstein, R. L. and Lazar, N. A. (2016). The ASA's statement on p-values: Context, process, and purpose. The American Statistician, 70(2):129–133.
+- Akiba, T., Sano, S., Yanase, T., Ohta, T. e Koyama, M. (2019). Optuna: A next-generation hyperparameter optimization framework. *Proceedings of the 25th ACM SIGKDD International Conference on Knowledge Discovery & Data Mining*, 2623–2631.
+- Arcuri, A. e Briand, L. (2011). A practical guide for using statistical tests to assess randomized algorithms in software engineering. *Proceedings of the 33rd International Conference on Software Engineering*, 1–10.
+- IBGE (2026). [Biomas e sistema costeiro-marinho do Brasil](https://www.ibge.gov.br/geociencias/informacoes-ambientais/vegetacao/15842-biomas.html). Acesso em 19 de outubro de 2026.
+- INPE (2026). [CBERS/WFI: Level-4-SR, Data Cube](https://data.inpe.br/bdc/stac/v1/collections/CBERS-WFI-8D-1). Acesso em 19 de outubro de 2026.
+- MapBiomas (2026). [Metodologia MapBiomas: visão geral](https://brasil.mapbiomas.org/iniciativas-e-produtos/metodologia-mapbiomas/visao-geral/). Acesso em 19 de outubro de 2026.
+- NOAA/NCEI (2026). [Optimum Interpolation Sea Surface Temperature (OISST) v2.1](https://www.ncei.noaa.gov/products/optimum-interpolation-sst). Acesso em 19 de outubro de 2026.
+- NOAA/NESDIS (2026). [Advanced Baseline Imager (ABI)](https://www.nesdis.noaa.gov/our-satellites/currently-flying/goes-east-west/advanced-baseline-imager-abi). Acesso em 19 de outubro de 2026.
+- Savitzky, A. e Golay, M. J. E. (1964). Smoothing and differentiation of data by simplified least squares procedures. *Analytical Chemistry*, 36(8), 1627–1639.
+- Wasserstein, R. L. e Lazar, N. A. (2016). The ASA's statement on p-values: Context, process, and purpose. *The American Statistician*, 70(2), 129–133.
