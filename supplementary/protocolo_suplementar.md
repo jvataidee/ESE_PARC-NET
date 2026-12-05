@@ -97,15 +97,23 @@ O Sentinel-1 e a banda vermelha do Sentinel-2 são reamostrados de 10 para 20 m 
 
 A **origem** é o último passo disponível para prever o seguinte. A **persistência** repete a última observação, e o *naive* sazonal usa a observação de um ciclo anterior. A calibração e a avaliação usam a observação aprovada pelo controle de qualidade, $y_t$, enquanto o ajuste usa a entrada preparada, $x_t$.
 
+### Protocolo experimental
+
+A Figura 3 apresenta a partição cronológica e a sequência de busca, reajuste e avaliação. Cada série é dividida em aproximadamente 70% para treino, 15% para validação e 15% para teste. Na validação, o prefixo de ajuste termina ao fim do treino. Após selecionar os hiperparâmetros, reajustam-se a base, a CNN e os pesos nos 85% iniciais. Na avaliação de um passo, o histórico do pixel é atualizado em cada origem, e os parâmetros permanecem fixos.
+
+![Etapas do protocolo experimental e divisão cronológica das séries](figures/diagrama_protocolo.png)
+
+*Figura 3. Preparo, seleção na validação, reajuste e avaliação no teste retido, com a divisão cronológica das séries.*
+
 ## 3. Arquitetura e ajuste do SPARC-Net
 
-![Diagrama da arquitetura do SPARC-Net](figures/diagrama_sparcnet.png)
+A Figura 4 mostra os componentes da previsão híbrida e as parcelas que entram na composição aditiva.
 
-*Figura 3. Preparo causal, base regional, geração dos resíduos prequenciais, correções sazonais e convolucionais e avaliação com o alvo observado.*
+![Arquitetura do modelo híbrido SPARC-Net](figures/diagrama_sparcnet.png)
 
-### Cortes, base e resíduos prequenciais
+*Figura 4. Arquitetura do SPARC-Net. À previsão do SARIMA pooled somam-se o termo sazonal e a correção convolucional do resíduo restante, ponderados por região. As séries e os mapas são representações esquemáticas.*
 
-Cada série é dividida em ordem cronológica, com aproximadamente 70% para treino, 15% para validação e 15% para teste. Na validação, o prefixo de ajuste termina ao fim do treino. Após selecionar os hiperparâmetros, reajustam-se a base, a CNN e os pesos nos 85% iniciais. Na avaliação de um passo, o histórico do pixel é atualizado em cada origem, e os parâmetros permanecem fixos.
+### Base e resíduos prequenciais
 
 Para gerar a sequência residual em um prefixo de ajuste, estima-se o SARIMA *pooled* na primeira metade desse prefixo. Com os parâmetros congelados, prevê-se um passo de cada vez na metade restante. O resíduo prequencial é $e_t=x_t-\widehat{x}^{B}_{t\mid t-1}$, com a previsão registrada antes de observar $x_t$. A base usada na previsão final é reajustada com todo o prefixo.
 

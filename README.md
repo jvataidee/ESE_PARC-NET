@@ -6,17 +6,19 @@ Este repositório reúne os materiais complementares do artigo **Protocolo exper
 |---|---|
 | Detalhes do protocolo que não estão no artigo | [protocolo_suplementar.md](supplementary/protocolo_suplementar.md) |
 | Mapa das áreas de estudo | [mapa_biomas.png](supplementary/figures/mapa_biomas.png) |
-| Diagrama do SPARC-Net | [diagrama_sparcnet.png](supplementary/figures/diagrama_sparcnet.png) |
+| Protocolo experimental (Figura 3) | [diagrama_protocolo.png](supplementary/figures/diagrama_protocolo.png) |
+| Arquitetura do SPARC-Net (Figura 4) | [diagrama_sparcnet.png](supplementary/figures/diagrama_sparcnet.png) |
+| Scripts de geração dos diagramas | [scripts/](supplementary/scripts/) |
 | Fluxograma da escolha dos centros | [fluxo_escolha_centros.png](supplementary/figures/fluxo_escolha_centros.png) |
 | Coordenadas e máscaras de estrato | [regions/](supplementary/regions/) |
 
 ## Como citar
 
-Ataíde, J. V. A. R. (2026). ESE_PARC-NET: materiais complementares. [https://doi.org/10.5281/zenodo.24094116](https://zenodo.org/records/24799226)
+Ataíde, J. V. A. R. (2026). ESE_PARC-NET: materiais complementares. [Zenodo](https://zenodo.org/records/24799226)
 
 ## Uso de IA
 
-O Claude Opus 5.5 (Anthropic) apoiou a revisão do texto e a organização das figuras e deste repositório. O autor responde pelo método, pela verificação e pelo conteúdo científico.
+O Claude Opus 5.5 (Anthropic) apoiou a revisão do texto e a organização das figuras e deste repositório. O ChatGPT (OpenAI) apoiou a revisão do suplemento e o ajuste dos diagramas. O autor responde pelo método, pela verificação e pelo conteúdo científico.
 
 ## Licença
 
