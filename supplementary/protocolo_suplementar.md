@@ -1,6 +1,6 @@
 # Materiais complementares do protocolo SPARC-Net
 
-Este suplemento acompanha o artigo *Protocolo experimental de avaliação do SPARC-Net para previsão em séries temporais de imagens de satélite*. Ele detalha a seleção dos recortes, a preparação das séries, o ajuste dos modelos e as regras de análise da avaliação planejada.
+Este suplemento acompanha o artigo *Protocolo experimental de avaliação do SPARC-Net para previsão em séries temporais de imagens de satélite*. O objetivo geral da pesquisa é propor o SPARC-Net, um modelo híbrido para previsão de um passo à frente que combina um SARIMA com parâmetros compartilhados por região e duas correções sobre os resíduos prequenciais. O suplemento detalha a seleção dos recortes, a preparação das séries, o ajuste dos modelos e o protocolo para responder às questões de pesquisa.
 
 1. [Dados e seleção dos centros](#1-dados-e-seleção-dos-centros)
 2. [Preparo das séries](#2-preparo-das-séries)
@@ -107,7 +107,9 @@ A Figura 3 apresenta a partição cronológica e a sequência de busca, reajuste
 
 ## 3. Arquitetura e ajuste do SPARC-Net
 
-A Figura 4 mostra os componentes da previsão híbrida e as parcelas que entram na composição aditiva.
+Zhang (2003) aplica correção neural aos resíduos de um ARIMA em séries univariadas. Benson et al. (2024) investigam o papel da vizinhança na previsão de NDVI pelo Contextformer, que prevê variações a partir da última observação válida. O SPARC-Net examina o uso da vizinhança em outra etapa, na correção do erro que resta após a previsão por SARIMA *pooled* e a correção sazonal.
+
+O compartilhamento de parâmetros permite ajustar um SARIMA por região e manter o estado de cada pixel. Sobre essa previsão, o modelo aplica um termo baseado no resíduo do ciclo anterior. A CNN usa os mapas do resíduo restante para estimar a segunda correção. A Figura 4 mostra como essas parcelas entram na previsão de um passo à frente.
 
 ![Arquitetura do modelo híbrido SPARC-Net](figures/diagrama_sparcnet.png)
 
@@ -193,7 +195,13 @@ Nos modelos com busca de hiperparâmetros, usa-se o amostrador TPE do Optuna [Ak
 
 ## 5. Modelos e comparações
 
-As QP1 e QP2 formam a família de 18 contrastes confirmatórios, dois por produto terrestre. A QP1 compara $`P`$ com $`S`$, e a QP2 compara $`P`$ com $`A`$. A QP3 inclui os demais métodos e as análises em GOES-16 e OISST.
+Os objetivos específicos da pesquisa correspondem às três questões abaixo.
+
+- **QP1 (confirmatória).** Estimar, por produto terrestre, a diferença de erro entre o SPARC-Net ($`P`$), cuja CNN pode ser ativada pela calibração regional, e a variante com apenas a correção sazonal ($`S`$). A estimativa usa todas as regiões elegíveis, incluindo as que recebem $`a_c=0`$.
+- **QP2 (confirmatória).** Comparar, por produto terrestre, o erro do SPARC-Net ($`P`$) com o da variante com convoluções $`1\times1`$ ($`A`$) para investigar a contribuição da vizinhança na correção. A interpretação considera a diferença de capacidade entre as arquiteturas.
+- **QP3 (exploratória).** Examinar a contribuição do termo sazonal residual na comparação entre $`S`$ e a base SARIMA *pooled* ($`B`$) e comparar o SPARC-Net, suas variantes e as referências quanto a erro, cobertura, falhas e custo computacional, incluindo GOES-16 e OISST.
+
+As QP1 e QP2 formam uma família de 18 contrastes confirmatórios bilaterais, dois por produto terrestre. A Seção 7 detalha a análise desses contrastes e a análise exploratória da QP3.
 
 | Papel | Modelos |
 |---|---|
