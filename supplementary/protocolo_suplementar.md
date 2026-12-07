@@ -158,16 +158,16 @@ As primeiras $`\max(L,m)`$ posições residuais dão contexto às janelas. As or
 | Sentinel-1, VH e VH/VV | 144 | 16 / 11 / 11 | 19 / 15 / 15 |
 | NDVI MODIS | 320 | 40 / 30 / 30 | 50 / 37 / 37 |
 
-Para construir as janelas de treino e parada, o peso sazonal de cada origem é calibrado com alvos anteriores a ela, usando a escala MASE calculada no prefixo de ajuste. O mesmo peso é aplicado ao histórico e ao alvo da janela. A última camada da rede é inicializada com correção zero. Esse estado é preservado quando nenhuma época melhora a perda de parada em relação ao preditor nulo.
+Para evitar vazamento durante o ajuste da rede, adota-se um peso sazonal interno por origem nas janelas de treino e parada: em cada origem, esse peso é calibrado apenas com alvos anteriores a ela, usando a escala MASE do prefixo de ajuste, e aplicado ao histórico e ao alvo da janela. A última camada da rede é inicializada com correção zero, estado preservado quando nenhuma época melhora a perda de parada em relação ao preditor nulo.
 
-Os pesos $`a_s`$ e $`a_c`$ são calibrados por região na grade $`\{0;\,0{,}25;\,0{,}5;\,1\}`$, pelo MASE calculado sobre $`y`$ nos mesmos pares pixel–origem. Seleciona-se primeiro $`a_s`$ e, com esse valor fixo, usa-se $`a_c>0`$ somente quando ele reduz o MASE em relação a $`a_c=0`$. Empates favorecem o menor peso. A previsão de um passo é
+Concluído o ajuste da CNN, os pesos finais $`a_s`$ e $`a_c`$ usados na inferência são calibrados por região na partição de calibração (os 30% finais dos resíduos), na grade $`\{0;\,0{,}25;\,0{,}5;\,1\}`$, pelo MASE calculado sobre $`y`$ nos mesmos pares pixel–origem. Seleciona-se primeiro $`a_s`$ e, com esse valor fixo, usa-se $`a_c>0`$ somente quando ele reduz o MASE em relação a $`a_c=0`$. Empates favorecem o menor peso. A previsão de um passo é
 
 ```math
 \widehat y^P_{t+1\mid t}
 =\widehat x^B_{t+1\mid t}+a_s s_{t+1}+a_c\widehat u_{t+1\mid t}.
 ```
 
-Com $`a_c=0`$, a previsão coincide com a da ablação sazonal $`S`$. A QP1 avalia a política que pode ativar a CNN em função da calibração. O efeito no teste será estimado em todas as regiões elegíveis, e a distribuição dos pesos, incluindo a fração de regiões com $`a_c=0`$, será relatada por produto e semente. A análise restrita às regiões em que a CNN foi ativada é exploratória.
+Com $`a_c=0`$, a previsão coincide com a da ablação sazonal $`S`$. A QP1 avalia a política que pode ativar a CNN em função da calibração. Nas séries mais curtas (como GPP, Landsat e CBERS), o número reduzido de janelas temporais pode levar a calibração a manter $`a_c=0`$ com maior frequência, gerando empates ($`D_g=0`$) que reduzem o poder efetivo do teste de troca de sinais. O efeito no teste será estimado em todas as regiões elegíveis, e a distribuição dos pesos, incluindo a fração de regiões com $`a_c=0`$, será relatada por produto e semente. A análise restrita às regiões em que a CNN foi ativada é exploratória.
 
 ## 4. Seleção de ordens e hiperparâmetros
 
@@ -189,7 +189,7 @@ As ordens candidatas são comparadas no mesmo suporte. Os parâmetros selecionad
 +2k+\frac{2k(k+1)}{n-k-1}.
 ```
 
-Na regra V5, $`k`$ inclui a variância residual comum, além dos coeficientes do modelo. Assim, $`k=p+q+2`$ para o ARIMA e $`k=p+q+P+Q+2`$ para o SARIMA com intercepto regional. Exige-se $`n>k+1`$. O critério usa a aproximação gaussiana condicional com variância comum e serve para ordenar candidatos no mesmo suporte. A inferência usa grupos espaciais (Seção 7).
+No cálculo do AICc, $`k`$ inclui a variância residual comum, além dos coeficientes do modelo. Assim, $`k=p+q+2`$ para o ARIMA e $`k=p+q+P+Q+2`$ para o SARIMA com intercepto regional. Exige-se $`n>k+1`$. O critério usa a aproximação gaussiana condicional com variância comum e serve para ordenar candidatos no mesmo suporte. A inferência usa grupos espaciais (Seção 7).
 
 Nos modelos com busca de hiperparâmetros, usa-se o amostrador TPE do Optuna [Akiba et al., 2019], com até 30 tentativas por braço e região e até 32 pixels sorteados por região. Nos modelos de mapa, a amostragem restringe as posições usadas na busca e preserva os pixels de contexto. Cada tentativa é ajustada no treino e avaliada na validação. As sementes 42, 52 e 62 são usadas nos métodos estocásticos. Os resultados do teste são obtidos com a configuração congelada.
 
